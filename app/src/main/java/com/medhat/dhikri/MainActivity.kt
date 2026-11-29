@@ -229,13 +229,13 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                 }
-                item { Text("التذكيرات المحفوظة (\${reminders.size})",color=Color(0xFFD5B36A),fontSize=20.sp) }
+                item { Text("التذكيرات المحفوظة (${reminders.size})",color=Color(0xFFD5B36A),fontSize=20.sp) }
                 items(reminders,key={it.id}) { r ->
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                             Text(r.text,color=Color.White,fontSize=18.sp)
-                            Text("التسجيل: \${r.audioName}",color=Color(0xFFD5B36A))
-                            Text("أول تشغيل: \${r.startTime} • كل \${r.intervalMinutes} دقيقة • \${r.count} مرة في كل تشغيل",color=Color.White)
+                            Text("التسجيل: ${r.audioName}",color=Color(0xFFD5B36A))
+                            Text("أول تشغيل: ${r.startTime} • كل ${r.intervalMinutes} دقيقة • ${r.count} مرة في كل تشغيل",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
