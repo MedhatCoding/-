@@ -20,12 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import android.app.TimePickerDialog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
 private const val PREFS = "dhikri_settings"
-data class Reminder(val id:Int,val text:String,val audio:String,val audioName:String,val startTime:String,val intervalMinutes:Int,val count:Int,val enabled:Boolean=true)
+data class Reminder(val id:Int,val text:String,val audio:String,val audioName:String,val startTime:String,val intervalMinutes:Int,val count:Int,val enabled:Boolean=true,val mode:String="interval")
 private fun prefs(c:Context)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
 
 private fun readReminders(c:Context):List<Reminder> {
@@ -34,13 +36,13 @@ private fun readReminders(c:Context):List<Reminder> {
         val o=a.getJSONObject(i)
         Reminder(o.getInt("id"),o.optString("text","ذكر"),o.optString("audio",""),o.optString("audioName","تسجيل صوتي"),
             o.optString("startTime","08:00"),o.optInt("intervalMinutes",o.optInt("minutes",30)).coerceAtLeast(1),
-            o.optInt("count",1).coerceAtLeast(1),o.optBoolean("enabled",true))
+            o.optInt("count",1).coerceAtLeast(1),o.optBoolean("enabled",true),o.optString("mode","interval"))
     }.getOrNull() }
 }
 private fun saveReminders(c:Context,list:List<Reminder>) {
     val a=JSONArray()
     list.forEach { r -> a.put(JSONObject().put("id",r.id).put("text",r.text).put("audio",r.audio).put("audioName",r.audioName)
-        .put("startTime",r.startTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled)) }
+        .put("startTime",r.startTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled).put("mode",r.mode)) }
     prefs(c).edit().putString("reminders",a.toString()).apply()
     ReminderScheduler.reschedule(c,list)
 }
@@ -71,7 +73,7 @@ private object ReminderScheduler {
                 val t=parseTime(r.startTime)?:return@forEach
                 val now=Calendar.getInstance()
                 val first=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,t.first);set(Calendar.MINUTE,t.second);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=now.timeInMillis)add(Calendar.DAY_OF_YEAR,1) }
-                val interval=r.intervalMinutes.coerceAtLeast(1)*60_000L
+                val interval=if(r.mode=="daily") AlarmManager.INTERVAL_DAY else r.intervalMinutes.coerceAtLeast(1)*60_000L
                 am.setInexactRepeating(AlarmManager.RTC_WAKEUP,first.timeInMillis,interval,pi)
             }
         }
@@ -164,11 +166,17 @@ class MainActivity:ComponentActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),77)
         setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFD5B36A),background=Color(0xFF0D211B),surface=Color(0xFF17352B))) { AppScreen() } }
     }
+    @Composable private fun TimeSelectField(label:String,value:String,onValue:(String)->Unit) {
+        val context=LocalContext.current
+        val parsed=parseTime(value)?: (8 to 0)
+        OutlinedButton(onClick={ TimePickerDialog(context,{_,hour,minute->onValue(String.format("%02d:%02d",hour,minute))},parsed.first,parsed.second,true).show() },modifier=Modifier.fillMaxWidth()) { Text("$label: $value") }
+    }
     @Composable private fun AppScreen() {
         var phrase by remember { mutableStateOf("سُبْحَانَ اللَّهِ") }
         var draftAudio by remember { mutableStateOf("") }
         var draftName by remember { mutableStateOf("لم يتم اختيار تسجيل لهذا التذكير") }
         var startTime by remember { mutableStateOf("08:00") }
+        var mode by remember { mutableStateOf("interval") }
         var interval by remember { mutableStateOf("30") }
         var count by remember { mutableStateOf("33") }
         var morning by remember { mutableStateOf(prefs(this).getString("morning","07:00")?:"07:00") }
@@ -193,8 +201,9 @@ class MainActivity:ComponentActivity() {
                             Text("التسجيل الصوتي المخصص لهذا التذكير",color=Color.White)
                             Text(draftName,color=Color(0xFFD5B36A))
                             Button(onClick={picker.launch(arrayOf("audio/*"))},modifier=Modifier.fillMaxWidth()){Text("اختيار تسجيل من الهاتف")}
-                            OutlinedTextField(startTime,{startTime=it},label={Text("موعد أول تشغيل (مثال 08:30)")},modifier=Modifier.fillMaxWidth())
-                            OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(5)},label={Text("يتكرر كل كام دقيقة؟")},modifier=Modifier.fillMaxWidth())
+                            TimeSelectField("وقت التشغيل",startTime){startTime=it}
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { FilterChip(selected=mode=="daily",onClick={mode="daily"},label={Text("مرة يوميًا")}); FilterChip(selected=mode=="interval",onClick={mode="interval"},label={Text("تكرار دوري")}) }
+                            if(mode=="interval") OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(5)},label={Text("الفاصل بالدقائق")},modifier=Modifier.fillMaxWidth())
                             OutlinedTextField(count,{count=it.filter(Char::isDigit).take(5)},label={Text("عدد مرات تشغيل التسجيل في كل مرة")},modifier=Modifier.fillMaxWidth())
                             Button(onClick={
                                 val t=parseTime(startTime);val every=interval.toIntOrNull();val n=count.toIntOrNull()
@@ -202,12 +211,12 @@ class MainActivity:ComponentActivity() {
                                     phrase.isBlank()->message="اكتب اسم الذكر"
                                     draftAudio.isBlank()->message="اختار تسجيلًا لهذا التذكير"
                                     t==null->message="اكتب الموعد بصيغة 24 ساعة مثل 08:30"
-                                    every==null||every<1->message="حدد فترة تكرار دقيقة واحدة على الأقل"
+                                    mode=="interval"&&(every==null||every<1)->message="حدد فترة تكرار دقيقة واحدة على الأقل"
                                     n==null||n<1->message="حدد عدد مرات التشغيل"
                                     else->{
-                                        val r=Reminder((System.currentTimeMillis()%2_000_000_000).toInt(),phrase.trim(),draftAudio,draftName,startTime,every,n)
+                                        val r=Reminder((System.currentTimeMillis()%2_000_000_000).toInt(),phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,if(mode=="daily")1 else n,mode=mode)
                                         reminders=reminders+r;saveReminders(this@MainActivity,reminders)
-                                        phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";interval="30";count="33"
+                                        phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";interval="30";count="33";mode="interval"
                                         message="تم حفظ التذكير بتسجيله ووقته وعدده المستقل"
                                     }
                                 }
@@ -235,7 +244,8 @@ class MainActivity:ComponentActivity() {
                         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                             Text(r.text,color=Color.White,fontSize=18.sp)
                             Text("التسجيل: ${r.audioName}",color=Color(0xFFD5B36A))
-                            Text("أول تشغيل: ${r.startTime} • كل ${r.intervalMinutes} دقيقة • ${r.count} مرة في كل تشغيل",color=Color.White)
+                            Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "بداية ${r.startTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
+                            Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
