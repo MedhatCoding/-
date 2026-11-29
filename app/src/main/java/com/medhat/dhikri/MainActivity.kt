@@ -6,6 +6,10 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
+import java.io.File
+import java.io.FileOutputStream
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -183,15 +187,31 @@ class MainActivity:ComponentActivity() {
         var sleep by remember { mutableStateOf(prefs(this).getString("sleep","23:00")?:"23:00") }
         var reminders by remember { mutableStateOf(readReminders(this)) }
         var message by remember { mutableStateOf("") }
+        val batteryOptimizationLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { message="تم الرجوع من إعدادات البطارية. تأكد من استثناء التطبيق." }
         val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
             if(uri!=null) {
-                runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                draftAudio=uri.toString();draftName=uri.lastPathSegment?:"تسجيل صوتي";message="تم اختيار تسجيل هذا التذكير"
+                runCatching {
+                    val folder=File(filesDir,"reminder_audio").apply { mkdirs() }
+                    val originalName=runCatching { contentResolver.query(uri,null,null,null,null)?.use { cur -> if(cur.moveToFirst()) cur.getString(cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).coerceAtLeast(0)) else null } }.getOrNull()
+                    val safeName=(originalName ?: "audio_"+System.currentTimeMillis()+".mp3").replace(Regex("[^A-Za-z0-9._-]"),"_")
+                    val destination=File(folder,System.currentTimeMillis().toString()+"_"+safeName)
+                    contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(destination).use { output -> input.copyTo(output) } } ?: error("تعذر قراءة الملف")
+                    draftAudio=Uri.fromFile(destination).toString()
+                    draftName=originalName ?: safeName
+                    message="تم نسخ التسجيل إلى مساحة التطبيق وحفظه محليًا"
+                }.onFailure { message="تعذر حفظ الملف الصوتي: "+it.message }
             }
         }
         Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
             Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
             Text("كل تذكير له تسجيله وموعده وعدده الخاص",color=Color.White)
+            Button(onClick={
+                val pm=getSystemService(PowerManager::class.java)
+                if(Build.VERSION.SDK_INT>=23 && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                    val i=Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:"+packageName))
+                    runCatching { batteryOptimizationLauncher.launch(i) }.onFailure { batteryOptimizationLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                } else message="التطبيق مستثنى بالفعل من تحسين البطارية"
+            },modifier=Modifier.fillMaxWidth()){Text("السماح بالعمل دون تحسين البطارية")}
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 item {
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
