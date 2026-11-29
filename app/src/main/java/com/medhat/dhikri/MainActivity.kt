@@ -1,219 +1,143 @@
 package com.medhat.dhikri
 
-import android.os.Bundle
+import android.app.*
+import android.content.*
+import android.media.AudioAttributes
+import android.os.*
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
 import java.util.Locale
 
-private data class Dhikr(val text: String, val defaultCount: Int)
-private val presets = listOf(
-    Dhikr("سُبْحَانَ اللَّهِ", 33),
-    Dhikr("الْحَمْدُ لِلَّهِ", 33),
-    Dhikr("اللَّهُ أَكْبَرُ", 34),
-    Dhikr("أَسْتَغْفِرُ اللَّهَ", 100),
-    Dhikr("اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّد", 100),
-    Dhikr("لَا إِلَهَ إِلَّا اللَّهُ", 100)
-)
+private const val PREFS = "dhikri_settings"
+data class Reminder(val id:Int,val text:String,val minutes:Int)
+private fun prefs(c:Context)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+private fun readReminders(c:Context):List<Reminder> {
+    val a=runCatching { JSONArray(prefs(c).getString("reminders","[]")) }.getOrNull() ?: JSONArray()
+    return (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let { Reminder(it.getInt("id"),it.getString("text"),it.getInt("minutes")) } }.getOrNull() }
+}
+private fun saveReminders(c:Context,list:List<Reminder>) {
+    val a=JSONArray(); list.forEach { a.put(JSONObject().put("id",it.id).put("text",it.text).put("minutes",it.minutes)) }
+    prefs(c).edit().putString("reminders",a.toString()).apply()
+    ReminderScheduler.reschedule(c,list)
+}
+private object ReminderScheduler {
+    fun reschedule(c:Context,list:List<Reminder>) {
+        val am=c.getSystemService(AlarmManager::class.java)
+        list.forEach { r ->
+            val pi=PendingIntent.getBroadcast(c,r.id,intent(c,"reminder").putExtra("text",r.text),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            am.cancel(pi)
+            val active=prefs(c).getBoolean("active",true)
+            if(active) am.setInexactRepeating(AlarmManager.RTC_WAKEUP,System.currentTimeMillis()+r.minutes*60_000L,r.minutes*60_000L,pi)
+        }
+    }
+    fun daily(c:Context,action:String,hour:Int,minute:Int,request:Int) {
+        val cal=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,hour);set(Calendar.MINUTE,minute);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR,1) }
+        val pi=PendingIntent.getBroadcast(c,request,intent(c,action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        c.getSystemService(AlarmManager::class.java).setInexactRepeating(AlarmManager.RTC_WAKEUP,cal.timeInMillis,AlarmManager.INTERVAL_DAY,pi)
+    }
+}
+private fun intent(c:Context,action:String)=Intent(c,ReminderReceiver::class.java).setAction(action)
+class ReminderReceiver:BroadcastReceiver() {
+    override fun onReceive(context:Context,intent:Intent) {
+        when(intent.action) {
+            "morning" -> { prefs(context).edit().putBoolean("active",true).apply(); ReminderScheduler.reschedule(context,readReminders(context)) }
+            "sleep" -> { prefs(context).edit().putBoolean("active",false).apply(); readReminders(context).forEach { context.getSystemService(AlarmManager::class.java).cancel(PendingIntent.getBroadcast(context,it.id,intent(context,"reminder"),PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE) ?: return@forEach) } }
+            else -> if(prefs(context).getBoolean("active",true)) {
+                val text=intent.getStringExtra("text") ?: return
+                val i=Intent(context,SpeechService::class.java).putExtra("text",text)
+                if(Build.VERSION.SDK_INT>=26) context.startForegroundService(i) else context.startService(i)
+            }
+        }
+    }
+}
+class SpeechService:android.app.Service(),TextToSpeech.OnInitListener {
+    private var tts:TextToSpeech?=null
+    private var pending:String?=null
+    override fun onBind(intent:Intent?)=null
+    override fun onCreate() {
+        super.onCreate()
+        val channel="dhikri_playback"
+        if(Build.VERSION.SDK_INT>=26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(channel,"تشغيل الأذكار",NotificationManager.IMPORTANCE_LOW))
+        val n=Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("ذِكري").setContentText("جاري تشغيل الذكر").setOngoing(true).build()
+        startForeground(41,n)
+        tts=TextToSpeech(this,this)
+    }
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int { pending=intent?.getStringExtra("text"); if(tts!=null) speak(); return START_NOT_STICKY }
+    override fun onInit(status:Int) { if(status==TextToSpeech.SUCCESS) { tts?.language=Locale("ar"); speak() } else stopSelf() }
+    private fun speak() { pending?.let { tts?.speak(it,TextToSpeech.QUEUE_FLUSH,null,"scheduled-dhikr"); pending=null } }
+    override fun onDestroy() { tts?.stop();tts?.shutdown();super.onDestroy() }
+}
 
-class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
-    private var tts: TextToSpeech? = null
-    private var ready = false
-    private var active = mutableStateOf(false)
-    private var paused = mutableStateOf(false)
-    private var spoken = mutableIntStateOf(0)
-    private var target = mutableIntStateOf(33)
-    private var phrase = mutableStateOf(presets[0].text)
-    private var voiceError = mutableStateOf<String?>(null)
-
-    override fun onCreate(savedInstanceState: Bundle?) {
+class MainActivity:ComponentActivity() {
+    override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
-        setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFD5B36A),
-                secondary = Color(0xFF9BC6A4),
-                background = Color(0xFF0D211B),
-                surface = Color(0xFF17352B)
-            )) {
-                DhikriScreen()
+        setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFD5B36A),background=Color(0xFF0D211B),surface=Color(0xFF17352B))) { SettingsScreen() } }
+    }
+    @Composable private fun SettingsScreen() {
+        var list by remember { mutableStateOf(readReminders(this)) }
+        var phrase by remember { mutableStateOf("سُبْحَانَ اللَّهِ") }
+        var interval by remember { mutableStateOf("30") }
+        var morning by remember { mutableStateOf(prefs(this).getString("morning","07:00") ?: "07:00") }
+        var sleep by remember { mutableStateOf(prefs(this).getString("sleep","23:00") ?: "23:00") }
+        var message by remember { mutableStateOf("") }
+        Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(18.dp)) {
+            Text("ذِكري",fontSize=32.sp,color=Color(0xFFD5B36A))
+            Text("جدولة الأذكار الصوتية",color=Color.White)
+            Spacer(Modifier.height(18.dp))
+            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("فترة تشغيل التطبيق اليومية",color=Color(0xFFD5B36A),fontSize=18.sp)
+                    OutlinedTextField(morning,{morning=it},label={Text("بدء التشغيل صباحًا (HH:mm)")},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(sleep,{sleep=it},label={Text("إيقاف وقت النوم (HH:mm)")},modifier=Modifier.fillMaxWidth())
+                    Button(onClick={
+                        val m=parseTime(morning); val s=parseTime(sleep)
+                        if(m==null||s==null) message="اكتب الوقت بصيغة 07:00"
+                        else { prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply()
+                            ReminderScheduler.daily(this@MainActivity,"morning",m.first,m.second,9001)
+                            ReminderScheduler.daily(this@MainActivity,"sleep",s.first,s.second,9002)
+                            message="تم حفظ مواعيد التشغيل والنوم" }
+                    },modifier=Modifier.fillMaxWidth()) { Text("حفظ المواعيد") }
+                }
             }
-        }
-    }
-
-    override fun onInit(status: Int) {
-        ready = status == TextToSpeech.SUCCESS
-        if (ready) {
-            val result = tts?.setLanguage(Locale("ar"))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                voiceError.value = "الصوت العربي غير متاح على الجهاز. ثبّت بيانات تحويل النص إلى كلام باللغة العربية."
-            }
-        } else voiceError.value = "تعذر تشغيل محرك الصوت على الجهاز."
-    }
-
-    private fun speakNext() {
-        if (!active.value || paused.value) return
-        if (spoken.intValue >= target.intValue) {
-            active.value = false
-            return
-        }
-        if (!ready) {
-            voiceError.value = "محرك الصوت لم يجهز بعد."
-            active.value = false
-            return
-        }
-        val id = "dhikr-${spoken.intValue}"
-        tts?.speak(phrase.value, TextToSpeech.QUEUE_FLUSH, null, id)
-    }
-
-    private fun start() {
-        if (!ready) {
-            voiceError.value = "انتظر حتى يجهز الصوت."
-            return
-        }
-        if (spoken.intValue >= target.intValue) spoken.intValue = 0
-        active.value = true
-        paused.value = false
-        speakNext()
-    }
-
-    private fun pause() {
-        paused.value = true
-        tts?.stop()
-    }
-
-    private fun stop() {
-        tts?.stop()
-        active.value = false
-        paused.value = false
-        spoken.intValue = 0
-    }
-
-    @Composable
-    private fun DhikriScreen() {
-        var countText by remember { mutableStateOf("33") }
-        var customText by remember { mutableStateOf("") }
-        val currentPhrase by phrase
-        val currentCount by spoken
-        val total by target
-        val isActive by active
-        val isPaused by paused
-        val error by voiceError
-
-        DisposableEffect(Unit) {
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) {
-                    runOnUiThread {
-                        if (active.value && !paused.value) {
-                            spoken.intValue += 1
-                            if (spoken.intValue >= target.intValue) active.value = false else speakNext()
+            Spacer(Modifier.height(14.dp))
+            Text("إضافة تذكير دوري جديد",color=Color(0xFFD5B36A),fontSize=19.sp)
+            OutlinedTextField(phrase,{phrase=it},label={Text("نص الذكر")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(4)},label={Text("التكرار كل كام دقيقة (15 فأكثر)")},modifier=Modifier.fillMaxWidth())
+            Button(onClick={
+                val n=interval.toIntOrNull()
+                if(phrase.isBlank()||n==null||n<15) message="حدد ذكرًا وفاصلًا 15 دقيقة أو أكثر"
+                else { val item=Reminder((System.currentTimeMillis()%2_000_000_000).toInt(),phrase.trim(),n); list=list+item;saveReminders(this@MainActivity,list);message="تمت إضافة التذكير" }
+            },modifier=Modifier.fillMaxWidth()) { Text("＋ إضافة التذكير") }
+            Spacer(Modifier.height(10.dp))
+            Text("التذكيرات الدورية المحفوظة: ${list.size}",color=Color.White,fontSize=18.sp)
+            LazyColumn(Modifier.weight(1f)) {
+                items(list,key={it.id}) { item ->
+                    Card(Modifier.fillMaxWidth().padding(vertical=4.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) { Text(item.text,color=Color.White);Text("كل ${item.minutes} دقيقة",color=Color(0xFFD5B36A)) }
+                            TextButton(onClick={list=list.filterNot{it.id==item.id};saveReminders(this@MainActivity,list)}) { Text("حذف") }
                         }
                     }
                 }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    runOnUiThread { voiceError.value = "حدث خطأ أثناء تشغيل الذكر." ; active.value = false }
-                }
-            })
-            onDispose { }
-        }
-
-        Column(
-            Modifier.fillMaxSize().background(Color(0xFF0D211B)).verticalScroll(rememberScrollState()).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(18.dp))
-            Text("ذِكري", color = Color(0xFFD5B36A), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Text("رفيق الذكر والطمأنينة", color = Color(0xFFB8C9BE), fontSize = 14.sp)
-            Spacer(Modifier.height(28.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B)), shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("الورد الحالي", color = Color(0xFFB8C9BE))
-                    Spacer(Modifier.height(14.dp))
-                    Text(currentPhrase, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(20.dp))
-                    Text("$currentCount / $total", color = Color(0xFFD5B36A), fontSize = 38.sp, fontWeight = FontWeight.Bold)
-                    LinearProgressIndicator(
-                        progress = { if (total > 0) currentCount.toFloat() / total else 0f },
-                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                        color = Color(0xFFD5B36A),
-                        trackColor = Color(0xFF315447)
-                    )
-                }
             }
-            Spacer(Modifier.height(22.dp))
-            Text("اختر الذكر", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Start))
-            Spacer(Modifier.height(10.dp))
-            presets.forEach { item ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .background(if (currentPhrase == item.text) Color(0xFF315447) else Color(0xFF17352B), RoundedCornerShape(14.dp))
-                        .clickable {
-                            stop()
-                            phrase.value = item.text
-                            target.intValue = item.defaultCount
-                            countText = item.defaultCount.toString()
-                        }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(item.text, color = Color.White, modifier = Modifier.weight(1f), fontSize = 17.sp)
-                    Text(item.defaultCount.toString(), color = Color(0xFFD5B36A), fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = customText, onValueChange = { customText = it },
-                label = { Text("أو اكتب ذكرًا مخصصًا") }, modifier = Modifier.fillMaxWidth(),
-                singleLine = false
-            )
-            OutlinedTextField(
-                value = countText, onValueChange = { countText = it.filter(Char::isDigit).take(6) },
-                label = { Text("عدد مرات التكرار") }, modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-            Button(
-                onClick = {
-                    val n = countText.toIntOrNull()
-                    if (!customText.isBlank() && n != null && n in 1..999999) {
-                        stop(); phrase.value = customText.trim(); target.intValue = n
-                    } else if (n != null && n in 1..999999) target.intValue = n
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF315447))
-            ) { Text("تطبيق الورد") }
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { start() }, modifier = Modifier.weight(1f), enabled = !isActive || isPaused) { Text("ابدأ") }
-                Button(onClick = { if (isPaused) { paused.value = false; active.value = true; speakNext() } else pause() },
-                    modifier = Modifier.weight(1f), enabled = isActive) { Text(if (isPaused) "استئناف" else "إيقاف مؤقت") }
-                OutlinedButton(onClick = { stop() }, modifier = Modifier.weight(1f)) { Text("إنهاء") }
-            }
-            if (currentCount == total && total > 0) Text("اكتمل الورد، تقبّل الله", color = Color(0xFF9BC6A4), modifier = Modifier.padding(14.dp))
-            if (error != null) Text(error!!, color = Color(0xFFFFB4AB), modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
-            Spacer(Modifier.height(24.dp))
+            if(message.isNotBlank()) Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(8.dp))
+            Text("ملاحظة: أوقات الجدولة تقريبية حسب قيود توفير البطارية في أندرويد.",color=Color.LightGray,fontSize=12.sp)
         }
     }
-
-    override fun onDestroy() {
-        tts?.stop()
-        tts?.shutdown()
-        super.onDestroy()
-    }
+    private fun parseTime(v:String):Pair<Int,Int>? { val p=v.split(":");if(p.size!=2)return null;val h=p[0].toIntOrNull()?:return null;val m=p[1].toIntOrNull()?:return null;return if(h in 0..23&&m in 0..59) h to m else null }
 }
