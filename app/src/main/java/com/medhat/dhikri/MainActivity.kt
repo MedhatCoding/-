@@ -157,6 +157,8 @@ class MainActivity:ComponentActivity() {
         parseTime(prefs(this).getString("morning","07:00") ?: "07:00")?.let { ReminderScheduler.schedule(this,9001,"morning",it.first,it.second) }
         parseTime(prefs(this).getString("sleep","23:00") ?: "23:00")?.let { ReminderScheduler.schedule(this,9002,"sleep",it.first,it.second) }
         ReminderScheduler.reschedule(this,readReminders(this))
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),77)
         setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFD5B36A),background=Color(0xFF0D211B),surface=Color(0xFF17352B))) { AppScreen() } }
     }
     @Composable private fun AppScreen() {
