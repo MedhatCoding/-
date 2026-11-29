@@ -1,7 +1,7 @@
 package com.medhat.dhikri
 
 import android.os.Bundle
-import.speech.tts.TextToSpeech
+import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
