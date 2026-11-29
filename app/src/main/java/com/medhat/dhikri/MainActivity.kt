@@ -39,7 +39,7 @@ private object ReminderScheduler {
     fun reschedule(c:Context,list:List<Reminder>) {
         val am=c.getSystemService(AlarmManager::class.java)
         list.forEach { r ->
-            val pi=PendingIntent.getBroadcast(c,r.id,intent(c,"reminder").putExtra("text",r.text),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val pi=PendingIntent.getBroadcast(c,r.id,makeIntent(c,"reminder").putExtra("text",r.text),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             am.cancel(pi)
             val active=prefs(c).getBoolean("active",true)
             if(active) am.setInexactRepeating(AlarmManager.RTC_WAKEUP,System.currentTimeMillis()+r.minutes*60_000L,r.minutes*60_000L,pi)
@@ -47,16 +47,16 @@ private object ReminderScheduler {
     }
     fun daily(c:Context,action:String,hour:Int,minute:Int,request:Int) {
         val cal=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,hour);set(Calendar.MINUTE,minute);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR,1) }
-        val pi=PendingIntent.getBroadcast(c,request,intent(c,action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pi=PendingIntent.getBroadcast(c,request,makeIntent(c,action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         c.getSystemService(AlarmManager::class.java).setInexactRepeating(AlarmManager.RTC_WAKEUP,cal.timeInMillis,AlarmManager.INTERVAL_DAY,pi)
     }
 }
-private fun intent(c:Context,action:String)=Intent(c,ReminderReceiver::class.java).setAction(action)
+private fun makeIntent(c:Context,action:String)=Intent(c,ReminderReceiver::class.java).setAction(action)
 class ReminderReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         when(intent.action) {
             "morning" -> { prefs(context).edit().putBoolean("active",true).apply(); ReminderScheduler.reschedule(context,readReminders(context)) }
-            "sleep" -> { prefs(context).edit().putBoolean("active",false).apply(); readReminders(context).forEach { context.getSystemService(AlarmManager::class.java).cancel(PendingIntent.getBroadcast(context,it.id,intent(context,"reminder"),PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE) ?: return@forEach) } }
+            "sleep" -> { prefs(context).edit().putBoolean("active",false).apply(); readReminders(context).forEach { context.getSystemService(AlarmManager::class.java).cancel(PendingIntent.getBroadcast(context,it.id,makeIntent(context,"reminder"),PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE) ?: return@forEach) }; context.stopService(Intent(context,SpeechService::class.java)) }
             else -> if(prefs(context).getBoolean("active",true)) {
                 val text=intent.getStringExtra("text") ?: return
                 val i=Intent(context,SpeechService::class.java).putExtra("text",text)
@@ -86,6 +86,12 @@ class SpeechService:android.app.Service(),TextToSpeech.OnInitListener {
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        val m=parseTime(prefs(this).getString("morning","07:00") ?: "07:00")
+        val s=parseTime(prefs(this).getString("sleep","23:00") ?: "23:00")
+        if(m!=null) ReminderScheduler.daily(this,"morning",m.first,m.second,9001)
+        if(s!=null) ReminderScheduler.daily(this,"sleep",s.first,s.second,9002)
+        ReminderScheduler.reschedule(this,readReminders(this))
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),77)
         setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFD5B36A),background=Color(0xFF0D211B),surface=Color(0xFF17352B))) { SettingsScreen() } }
     }
     @Composable private fun SettingsScreen() {
@@ -140,4 +146,14 @@ class MainActivity:ComponentActivity() {
         }
     }
     private fun parseTime(v:String):Pair<Int,Int>? { val p=v.split(":");if(p.size!=2)return null;val h=p[0].toIntOrNull()?:return null;val m=p[1].toIntOrNull()?:return null;return if(h in 0..23&&m in 0..59) h to m else null }
+}
+
+class BootReceiver:BroadcastReceiver() {
+    override fun onReceive(context:Context,intent:Intent) {
+        val m=prefs(context).getString("morning","07:00")?.split(":")
+        val s=prefs(context).getString("sleep","23:00")?.split(":")
+        if(m?.size==2) ReminderScheduler.daily(context,"morning",m[0].toIntOrNull()?:7,m[1].toIntOrNull()?:0,9001)
+        if(s?.size==2) ReminderScheduler.daily(context,"sleep",s[0].toIntOrNull()?:23,s[1].toIntOrNull()?:0,9002)
+        ReminderScheduler.reschedule(context,readReminders(context))
+    }
 }
