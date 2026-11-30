@@ -166,7 +166,9 @@ class AudioService:Service() {
             player?.release()
             player=MediaPlayer().apply {
                 setWakeMode(this@AudioService, PowerManager.PARTIAL_WAKE_LOCK)
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                val volume=(prefs(this@AudioService).getInt("playback_volume",80).coerceIn(0,100)/100f)
+                setVolume(volume,volume)
                 setDataSource(this@AudioService,Uri.parse(audio))
                 setOnCompletionListener { remaining--;if(remaining>0)playOne(audio) else {showNotification("اكتمل");stopForeground(STOP_FOREGROUND_DETACH);stopSelf()} }
                 setOnErrorListener { _,what,extra->
@@ -217,6 +219,7 @@ class MainActivity:ComponentActivity() {
         var mode by remember { mutableStateOf("interval") }
         var interval by remember { mutableStateOf("30") }
         var count by remember { mutableStateOf("33") }
+        var playbackVolume by remember { mutableFloatStateOf(prefs(this).getInt("playback_volume",80).toFloat()) }
         var morning by remember { mutableStateOf(prefs(this).getString("morning","07:00")?:"07:00") }
         var sleep by remember { mutableStateOf(prefs(this).getString("sleep","23:00")?:"23:00") }
         var reminders by remember { mutableStateOf(readReminders(this)) }
@@ -249,7 +252,15 @@ class MainActivity:ComponentActivity() {
         }
         Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
             Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
-            Text("كل تذكير له تسجيله وموعده وعدده الخاص",color=Color.White)
+            Text("كل تذكير يشغّل التسجيل الصوتي الذي تختاره له",color=Color.White)
+            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Text("مستوى صوت التسجيلات",color=Color(0xFFD5B36A),fontSize=18.sp)
+                    Text("${playbackVolume.toInt()}%",color=Color.White)
+                    Slider(value=playbackVolume,onValueChange={playbackVolume=it},valueRange=0f..100f,onValueChangeFinished={prefs(this@MainActivity).edit().putInt("playback_volume",playbackVolume.toInt()).apply()})
+                    Text("يتحكم هذا المستوى في صوت التسجيلات التي يشغلها التطبيق.",color=Color.White,fontSize=13.sp)
+                }
+            }
             Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                 Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text("حالة الصلاحيات واستمرار التشغيل",color=Color(0xFFD5B36A),fontSize=19.sp)
@@ -285,8 +296,8 @@ class MainActivity:ComponentActivity() {
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text("إضافة تذكير مستقل",color=Color(0xFFD5B36A),fontSize=20.sp)
-                            OutlinedTextField(phrase,{phrase=it},label={Text("اسم الذكر")},modifier=Modifier.fillMaxWidth())
-                            Text("التسجيل الصوتي المخصص لهذا التذكير",color=Color.White)
+                            OutlinedTextField(phrase,{phrase=it},label={Text("اسم التذكير (للعرض فقط، لن يتم نطقه)")},modifier=Modifier.fillMaxWidth())
+                            Text("اختر التسجيل الذي سيُشغَّل لهذا التذكير",color=Color.White)
                             Text(draftName,color=Color(0xFFD5B36A))
                             Button(onClick={picker.launch(arrayOf("audio/*"))},modifier=Modifier.fillMaxWidth()){Text("اختيار تسجيل من الهاتف")}
                             TimeSelectField("وقت التشغيل",startTime){startTime=it}
