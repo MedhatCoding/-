@@ -297,8 +297,8 @@ class MainActivity:ComponentActivity() {
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text("وقت تشغيل التطبيق والنوم",color=Color(0xFFD5B36A),fontSize=19.sp)
-                            OutlinedTextField(morning,{morning=it},label={Text("إعادة التفعيل صباحًا (HH:mm)")},modifier=Modifier.fillMaxWidth())
-                            OutlinedTextField(sleep,{sleep=it},label={Text("إيقاف وقت النوم (HH:mm)")},modifier=Modifier.fillMaxWidth())
+                            TimeSelectField("إعادة التفعيل صباحًا",morning){morning=it}
+                            TimeSelectField("إيقاف وقت النوم",sleep){sleep=it}
                             Button(onClick={
                                 val m=parseTime(morning);val s=parseTime(sleep)
                                 if(m==null||s==null)message="اكتب الوقت بصيغة HH:mm"
