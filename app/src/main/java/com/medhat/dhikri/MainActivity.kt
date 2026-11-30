@@ -61,8 +61,13 @@ private object ReminderScheduler {
     fun daily(c:Context,request:Int,action:String,hour:Int,minute:Int) {
         val now=Calendar.getInstance()
         val at=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,hour);set(Calendar.MINUTE,minute);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=now.timeInMillis)add(Calendar.DAY_OF_YEAR,1) }
-        val pi=PendingIntent.getBroadcast(c,request,Intent(c,ReminderReceiver::class.java).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        c.getSystemService(AlarmManager::class.java).setInexactRepeating(AlarmManager.RTC_WAKEUP,at.timeInMillis,AlarmManager.INTERVAL_DAY,pi)
+        schedule(c,request,Intent(c,ReminderReceiver::class.java).setAction(action),at.timeInMillis)
+    }
+    private fun schedule(c:Context,request:Int,intent:Intent,at:Long) {
+        val pi=PendingIntent.getBroadcast(c,request,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val am=c.getSystemService(AlarmManager::class.java)
+        if(Build.VERSION.SDK_INT>=31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
+        else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
     }
     fun powerTimes(c:Context) {
         parseTime(prefs(c).getString("morning","07:00")?:"07:00")?.let { daily(c,9001,"morning",it.first,it.second) }
@@ -77,13 +82,21 @@ private object ReminderScheduler {
                 val t=parseTime(r.startTime)?:return@forEach
                 val now=Calendar.getInstance()
                 val first=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,t.first);set(Calendar.MINUTE,t.second);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=now.timeInMillis)add(Calendar.DAY_OF_YEAR,1) }
-                val interval=if(r.mode=="daily") AlarmManager.INTERVAL_DAY else r.intervalMinutes.coerceAtLeast(1)*60_000L
-                am.setInexactRepeating(AlarmManager.RTC_WAKEUP,first.timeInMillis,interval,pi)
+                schedule(c,r.id,reminderIntent(c,r.id),first.timeInMillis)
             }
         }
     }
+    fun scheduleNext(c:Context,r:Reminder) {
+        if(!prefs(c).getBoolean("active",true)||!r.enabled)return
+        val cal=Calendar.getInstance()
+        if(r.mode=="daily") {
+            val t=parseTime(r.startTime)?:return
+            cal.set(Calendar.HOUR_OF_DAY,t.first);cal.set(Calendar.MINUTE,t.second);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0)
+            if(cal.timeInMillis<=System.currentTimeMillis())cal.add(Calendar.DAY_OF_YEAR,1)
+        } else cal.add(Calendar.MINUTE,r.intervalMinutes.coerceAtLeast(1))
+        schedule(c,r.id,reminderIntent(c,r.id),cal.timeInMillis)
+    }
 }
-
 class ReminderReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         when(intent.action) {
@@ -93,7 +106,7 @@ class ReminderReceiver:BroadcastReceiver() {
                 if(!prefs(context).getBoolean("active",true))return
                 val id=intent.getIntExtra("reminderId",-1)
                 val r=readReminders(context).firstOrNull { it.id==id && it.enabled }?:return
-                if(r.audio.isNotBlank())AudioService.start(context,r.audio,r.text,r.count)
+                if(r.audio.isNotBlank())AudioService.start(context,r.audio,r.text,r.count);ReminderScheduler.scheduleNext(context,r)
             }
         }
     }
