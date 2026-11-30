@@ -236,40 +236,37 @@ class MainActivity:ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
             Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
             Text("كل تذكير له تسجيله وموعده وعدده الخاص",color=Color.White)
+            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Text("حالة الصلاحيات واستمرار التشغيل",color=Color(0xFFD5B36A),fontSize=19.sp)
+                    Text("الإشعارات: ${if(notificationsEnabled) "مسموحة" else "غير مسموحة"}",color=if(notificationsEnabled) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
+                    Text("المنبهات الدقيقة: ${if(exactAlarmsEnabled) "مسموحة" else "تحتاج تفعيلًا"}",color=if(exactAlarmsEnabled) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
+                    Text("استثناء البطارية: ${if(batteryExempt) "مفعّل" else "غير مفعّل"}",color=if(batteryExempt) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
+                    Button(onClick={
+                        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        else {
+                            val i=Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                            runCatching { startActivity(i) }.onFailure { message="تعذر فتح إعدادات الإشعارات" }
+                        }
+                    },modifier=Modifier.fillMaxWidth()){Text(if(notificationsEnabled) "إعدادات الإشعارات" else "السماح بالإشعارات")}
+                    Text("على هواتف Xiaomi وPOCO: فعّل التشغيل التلقائي، واختر عدم تقييد البطارية، واقفل التطبيق في شاشة التطبيقات الأخيرة. هذه إعدادات من النظام ولا يستطيع التطبيق تفعيلها بنفسه.",color=Color.White,fontSize=13.sp)
+                    Button(onClick={
+                        if(Build.VERSION.SDK_INT>=31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+                            val i=Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(Uri.parse("package:"+packageName))
+                            runCatching { exactAlarmLauncher.launch(i) }.onFailure { exactAlarmLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:"+packageName))) }
+                        } else { permissionRefresh++; message="المنبهات الدقيقة مفعّلة بالفعل" }
+                    },modifier=Modifier.fillMaxWidth()){Text("تفعيل المنبهات الدقيقة")}
+                }
+            }
+            Button(onClick={
+                val pm=getSystemService(PowerManager::class.java)
+                if(Build.VERSION.SDK_INT>=23 && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                    val i=Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:"+packageName))
+                    runCatching { batteryOptimizationLauncher.launch(i) }.onFailure { batteryOptimizationLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                } else message="التطبيق مستثنى بالفعل من تحسين البطارية"
+            },modifier=Modifier.fillMaxWidth()){Text("السماح بالعمل دون تحسين البطارية")}
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                item {
-                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                        Text("حالة الصلاحيات واستمرار التشغيل",color=Color(0xFFD5B36A),fontSize=19.sp)
-                        Text("الإشعارات: ${if(notificationsEnabled) "مسموحة" else "غير مسموحة"}",color=if(notificationsEnabled) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
-                        Text("المنبهات الدقيقة: ${if(exactAlarmsEnabled) "مسموحة" else "تحتاج تفعيلًا"}",color=if(exactAlarmsEnabled) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
-                        Text("استثناء البطارية: ${if(batteryExempt) "مفعّل" else "غير مفعّل"}",color=if(batteryExempt) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
-                        Button(onClick={
-                            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
-                                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                            else {
-                                val i=Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
-                                runCatching { startActivity(i) }.onFailure { message="تعذر فتح إعدادات الإشعارات" }
-                            }
-                        },modifier=Modifier.fillMaxWidth()){Text(if(notificationsEnabled) "إعدادات الإشعارات" else "السماح بالإشعارات")}
-                        Text("على هواتف Xiaomi وPOCO: فعّل التشغيل التلقائي، واختر عدم تقييد البطارية، واقفل التطبيق في شاشة التطبيقات الأخيرة. هذه إعدادات من النظام ولا يستطيع التطبيق تفعيلها بنفسه.",color=Color.White,fontSize=13.sp)
-                        Button(onClick={
-                            if(Build.VERSION.SDK_INT>=31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
-                                val i=Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(Uri.parse("package:"+packageName))
-                                runCatching { exactAlarmLauncher.launch(i) }.onFailure { exactAlarmLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:"+packageName))) }
-                            } else { permissionRefresh++; message="المنبهات الدقيقة مفعّلة بالفعل" }
-                        },modifier=Modifier.fillMaxWidth()){Text("تفعيل المنبهات الدقيقة")}
-                    }
-                }
-                Button(onClick={
-                    val pm=getSystemService(PowerManager::class.java)
-                    if(Build.VERSION.SDK_INT>=23 && !pm.isIgnoringBatteryOptimizations(packageName)) {
-                        val i=Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:"+packageName))
-                        runCatching { batteryOptimizationLauncher.launch(i) }.onFailure { batteryOptimizationLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                    } else message="التطبيق مستثنى بالفعل من تحسين البطارية"
-                },modifier=Modifier.fillMaxWidth()){Text("السماح بالعمل دون تحسين البطارية")}
-                }
-
                 item {
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
