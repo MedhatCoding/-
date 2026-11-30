@@ -66,8 +66,15 @@ private object ReminderScheduler {
     private fun schedule(c:Context,request:Int,intent:Intent,at:Long) {
         val pi=PendingIntent.getBroadcast(c,request,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am=c.getSystemService(AlarmManager::class.java)
-        if(Build.VERSION.SDK_INT>=31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
-        else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
+        if(Build.VERSION.SDK_INT>=31 && !am.canScheduleExactAlarms()) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
+        } else {
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
+            } catch (_: SecurityException) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
+            }
+        }
     }
     fun powerTimes(c:Context) {
         parseTime(prefs(c).getString("morning","07:00")?:"07:00")?.let { daily(c,9001,"morning",it.first,it.second) }
@@ -238,6 +245,7 @@ class MainActivity:ComponentActivity() {
                             runCatching { startActivity(i) }.onFailure { message="تعذر فتح إعدادات الإشعارات" }
                         }
                     },modifier=Modifier.fillMaxWidth()){Text(if(notificationsEnabled) "إعدادات الإشعارات" else "السماح بالإشعارات")}
+                    Text("على هواتف Xiaomi وPOCO: فعّل التشغيل التلقائي، واختر عدم تقييد البطارية، واقفل التطبيق في شاشة التطبيقات الأخيرة. هذه إعدادات من النظام ولا يستطيع التطبيق تفعيلها بنفسه.",color=Color.White,fontSize=13.sp)
                     Button(onClick={
                         if(Build.VERSION.SDK_INT>=31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
                             val i=Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(Uri.parse("package:"+packageName))
