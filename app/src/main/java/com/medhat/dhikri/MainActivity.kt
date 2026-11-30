@@ -3,6 +3,7 @@ package com.medhat.dhikri
 import android.app.*
 import android.content.*
 import android.media.MediaPlayer
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -164,13 +165,26 @@ class AudioService:Service() {
         runCatching {
             player?.release()
             player=MediaPlayer().apply {
+                setWakeMode(this@AudioService, PowerManager.PARTIAL_WAKE_LOCK)
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 setDataSource(this@AudioService,Uri.parse(audio))
                 setOnCompletionListener { remaining--;if(remaining>0)playOne(audio) else {showNotification("اكتمل");stopForeground(STOP_FOREGROUND_DETACH);stopSelf()} }
-                setOnErrorListener { _,_,_->stopPlayback();stopSelf();true }
+                setOnErrorListener { _,what,extra->
+                    showNotification("تعذر تشغيل التسجيل ($what/$extra)")
+                    stopPlayback()
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                    stopSelf()
+                    true
+                }
                 prepare();start()
             }
             showNotification("متبقي: $remaining")
-        }.onFailure { stopPlayback();stopSelf() }
+        }.onFailure { error ->
+            showNotification("فشل تشغيل الصوت: "+(error.message ?: "خطأ غير معروف"))
+            stopPlayback()
+            stopForeground(STOP_FOREGROUND_DETACH)
+            stopSelf()
+        }
     }
     private fun stopPlayback(){player?.let { runCatching{it.stop()};runCatching{it.release()} };player=null}
     override fun onDestroy(){stopPlayback();super.onDestroy()}
