@@ -267,6 +267,7 @@ class MainActivity:ComponentActivity() {
                             Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "بداية ${r.startTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
                             Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick={AudioService.start(this@MainActivity,r.audio,r.text,r.count);message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
                             }
