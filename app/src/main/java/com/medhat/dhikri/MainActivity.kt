@@ -209,7 +209,12 @@ class MainActivity:ComponentActivity() {
         var message by remember { mutableStateOf("") }
         var permissionRefresh by remember { mutableIntStateOf(0) }
         val batteryOptimizationLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefresh++; message="تم تحديث حالة إعدادات البطارية." }
-        val exactAlarmLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefresh++; message="تم تحديث حالة المنبهات الدقيقة." }
+        val exactAlarmLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            permissionRefresh++
+            ReminderScheduler.reschedule(this@MainActivity,readReminders(this@MainActivity))
+            ReminderScheduler.powerTimes(this@MainActivity)
+            message="تم تحديث حالة المنبهات الدقيقة وإعادة ضبط المواعيد."
+        }
         val notificationPermissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> permissionRefresh++; message=if(granted) "تم السماح بالإشعارات" else "الإشعارات ما زالت غير مسموحة" }
         val notificationsEnabled = remember(permissionRefresh) { getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
         val exactAlarmsEnabled = remember(permissionRefresh) { Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
