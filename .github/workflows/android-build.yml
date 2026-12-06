@@ -1,4 +1,4 @@
-name: Android APK
+name: Android APK and emulator tests
 on:
   push:
     branches: [main]
@@ -21,14 +21,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Install only current SDK packages. The legacy "tools" package no longer exists.
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0"
+            "build-tools;35.0.0" \
+            "system-images;android-35;google_apis;x86_64"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -44,3 +44,13 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Run Android emulator integration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
