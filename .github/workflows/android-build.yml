@@ -9,7 +9,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Pin to the supported Ubuntu 24.04 image. ubuntu-latest moved to 26.04,
+    # where this runner did not expose KVM to the Android emulator.
+    runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -28,6 +30,7 @@ jobs:
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
+            "emulator" \
             "system-images;android-35;google_apis;x86_64"
 
       - uses: gradle/actions/setup-gradle@v4
@@ -45,6 +48,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Verify KVM is available
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "KVM is not available on this runner; Android emulator cannot boot with hardware acceleration."
+            exit 1
+          fi
+          ls -l /dev/kvm
+
       - name: Run Android emulator integration tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -53,4 +64,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 600
           script: gradle --no-daemon :app:connectedDebugAndroidTest
