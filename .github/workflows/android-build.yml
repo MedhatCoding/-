@@ -9,8 +9,6 @@ permissions:
 
 jobs:
   build:
-    # Pin to the supported Ubuntu 24.04 image. ubuntu-latest moved to 26.04,
-    # where this runner did not expose KVM to the Android emulator.
     runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -48,13 +46,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Verify KVM is available
+      - name: Enable KVM access for runner
         run: |
           if [ ! -e /dev/kvm ]; then
-            echo "KVM is not available on this runner; Android emulator cannot boot with hardware acceleration."
+            echo "KVM device is missing on this runner."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "Runner still cannot read and write /dev/kvm."
+            ls -l /dev/kvm
+            id
             exit 1
           fi
           ls -l /dev/kvm
+          echo "KVM access is available to the runner."
 
       - name: Run Android emulator integration tests
         uses: reactivecircus/android-emulator-runner@v2
