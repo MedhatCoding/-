@@ -22,5 +22,10 @@
         </receiver>
         <receiver android:name=".AudioActionReceiver" android:exported="false"/>
         <service android:name=".AudioService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".Media3PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
