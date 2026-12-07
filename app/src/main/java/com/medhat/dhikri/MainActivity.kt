@@ -3,6 +3,7 @@ package com.medhat.dhikri
 import android.app.*
 import android.content.*
 import android.media.MediaPlayer
+import android.media.AudioManager
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
@@ -166,7 +167,9 @@ class AudioService:Service() {
             player?.release()
             player=MediaPlayer().apply {
                 setWakeMode(this@AudioService, PowerManager.PARTIAL_WAKE_LOCK)
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                @Suppress("DEPRECATION")
+                setAudioStreamType(AudioManager.STREAM_ALARM)
                 val volume=(prefs(this@AudioService).getInt("playback_volume",80).coerceIn(0,100)/100f)
                 setVolume(volume,volume)
                 setDataSource(this@AudioService,Uri.parse(audio))
@@ -234,6 +237,8 @@ class MainActivity:ComponentActivity() {
         }
         val notificationPermissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> permissionRefresh++; message=if(granted) "تم السماح بالإشعارات" else "الإشعارات ما زالت غير مسموحة" }
         val notificationsEnabled = remember(permissionRefresh) { getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
+        val overlayAllowed = remember(permissionRefresh) { Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@MainActivity) }
+        val overlayPermissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefresh++ }
         val exactAlarmsEnabled = remember(permissionRefresh) { Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
         val batteryExempt = remember(permissionRefresh) { Build.VERSION.SDK_INT < 23 || getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName) }
         val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
@@ -253,6 +258,9 @@ class MainActivity:ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
             Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
             Text("كل تذكير يشغّل التسجيل الصوتي الذي تختاره له",color=Color.White)
+            LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                item {
+                    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                 Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text("مستوى صوت التسجيلات",color=Color(0xFFD5B36A),fontSize=18.sp)
@@ -284,6 +292,13 @@ class MainActivity:ComponentActivity() {
                     },modifier=Modifier.fillMaxWidth()){Text("تفعيل المنبهات الدقيقة")}
                 }
             }
+            Text("الظهور فوق التطبيقات الأخرى: ${if(overlayAllowed) "مسموح" else "غير مسموح"}",color=if(overlayAllowed) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
+            Button(onClick={
+                if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this@MainActivity)) {
+                    val i=Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).setData(Uri.parse("package:"+packageName))
+                    runCatching { overlayPermissionLauncher.launch(i) }.onFailure { message="تعذر فتح إعداد الظهور فوق التطبيقات" }
+                } else { permissionRefresh++; message="إذن الظهور فوق التطبيقات الأخرى مفعّل بالفعل" }
+            },modifier=Modifier.fillMaxWidth()){Text(if(overlayAllowed) "إعداد الظهور فوق التطبيقات" else "السماح بالظهور فوق التطبيقات الأخرى")}
             Button(onClick={
                 val pm=getSystemService(PowerManager::class.java)
                 if(Build.VERSION.SDK_INT>=23 && !pm.isIgnoringBatteryOptimizations(packageName)) {
@@ -291,7 +306,9 @@ class MainActivity:ComponentActivity() {
                     runCatching { batteryOptimizationLauncher.launch(i) }.onFailure { batteryOptimizationLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 } else message="التطبيق مستثنى بالفعل من تحسين البطارية"
             },modifier=Modifier.fillMaxWidth()){Text("السماح بالعمل دون تحسين البطارية")}
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+
+                    }
+                }
                 item {
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
