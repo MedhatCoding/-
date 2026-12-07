@@ -1,6 +1,5 @@
 package com.medhat.dhikri
 
-import android.app.Service
 import android.content.Context
 import android.os.Build
 import android.content.Intent
@@ -33,6 +32,10 @@ class Media3PlaybackService : MediaSessionService() {
             )
             setWakeMode(C.WAKE_MODE_LOCAL)
             addListener(object : Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    testLastPlaybackError = error.message ?: error.errorCodeName
+                    stopSelf()
+                }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState != Player.STATE_ENDED) return
                     remainingPlays--
@@ -57,16 +60,17 @@ class Media3PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val serviceResult = super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP, "stop" -> {
                 player.stop()
                 player.clearMediaItems()
                 stopSelf()
-                return Service.START_NOT_STICKY
+                return serviceResult
             }
             ACTION_PAUSE, "pause" -> {
                 player.pause()
-                return Service.START_NOT_STICKY
+                return serviceResult
             }
             ACTION_RESUME, "resume" -> {
                 player.play()
