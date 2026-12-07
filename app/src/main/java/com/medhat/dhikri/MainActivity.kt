@@ -141,8 +141,20 @@ class AudioService:Service() {
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         when(intent?.action) {
-            "pause" -> { player?.pause();paused=true;showNotification("متوقف مؤقتًا") }
-            "resume" -> { player?.start();paused=false;showNotification("جاري التشغيل") }
+            "pause" -> {
+                if(player != null && !paused) {
+                    player?.pause()
+                    paused=true
+                    showNotification("متوقف مؤقتًا")
+                }
+            }
+            "resume" -> {
+                if(player != null && paused) {
+                    player?.start()
+                    paused=false
+                    showNotification("جاري التشغيل")
+                }
+            }
             "stop" -> { stopPlayback();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf() }
             else -> {
                 val audio=intent?.getStringExtra("audio")?:return START_NOT_STICKY
@@ -157,8 +169,10 @@ class AudioService:Service() {
     private fun buildNotification(status:String):Notification {
         val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,"audio") else Notification.Builder(this)
         b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(currentTitle).setContentText(status).setOngoing(status!="اكتمل")
-        if(paused)b.addAction(Notification.Action.Builder(android.R.drawable.ic_media_play,"استئناف",actionPending("resume",43)).build())
-        else b.addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause,"إيقاف مؤقت",actionPending("pause",42)).build())
+        // Keep both transport controls visible on the notification at all times.
+        // The service safely ignores an action that does not match the current state.
+        b.addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause,"إيقاف مؤقت",actionPending("pause",42)).build())
+        b.addAction(Notification.Action.Builder(android.R.drawable.ic_media_play,"استئناف",actionPending("resume",43)).build())
         b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"إيقاف",actionPending("stop",44)).build())
         return b.build()
     }
