@@ -109,6 +109,8 @@ class Media3PlaybackService : MediaSessionService() {
         @Volatile var testLastPlaybackError: String? = null
             private set
 
+        fun resetTestState() { testPlayStartedCount = 0; testPlayCompletedCount = 0; testLastPlaybackError = null }
+
         fun start(context: Context, audio: String, title: String, count: Int, volume: Int) {
             val intent = Intent(context, Media3PlaybackService::class.java)
                 .putExtra(EXTRA_AUDIO, audio)
