@@ -4,6 +4,10 @@ on:
     branches: [main, media3-playback-migration]
   workflow_dispatch:
 
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
