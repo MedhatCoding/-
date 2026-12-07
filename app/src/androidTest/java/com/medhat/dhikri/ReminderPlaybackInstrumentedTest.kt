@@ -62,7 +62,8 @@ class ReminderPlaybackInstrumentedTest {
     }
 
     @Test
-    fun scheduledReceiverStartsAudioPlaybackAndPublishesProgressNotification() {
+    fun scheduledReceiverPlaysTheSelectedRecordingTwiceAndCompletes() {
+        AudioService.resetPlaybackTestState()
         val alarmIntent = Intent(context, ReminderReceiver::class.java)
             .setAction("reminder")
             .putExtra("reminderId", TEST_REMINDER_ID)
@@ -86,9 +87,36 @@ class ReminderPlaybackInstrumentedTest {
 
         assertTrue(
             "The alarm receiver did not reach successful MediaPlayer start. " +
-                "Expected progress notification 'متبقي: 2', got: $progressText",
+                "Expected progress notification 'متبقي: 2', got: $progressText; " +
+                "playback error: ${AudioService.testLastPlaybackError}",
             progressText?.contains("متبقي: 2") == true
         )
+
+        // Wait for both full MediaPlayer completion callbacks. This verifies
+        // decoding/playback lifecycle and repeat-count handling, not speaker audibility.
+        val playbackDeadline = System.currentTimeMillis() + 25_000
+        while (System.currentTimeMillis() < playbackDeadline &&
+            AudioService.testPlayCompletedCount < 2 &&
+            AudioService.testLastPlaybackError == null
+        ) {
+            Thread.sleep(200)
+        }
+
+        assertTrue(
+            "Expected the selected audio to start twice; started=${AudioService.testPlayStartedCount}, " +
+                "completed=${AudioService.testPlayCompletedCount}, error=${AudioService.testLastPlaybackError}",
+            AudioService.testPlayStartedCount == 2 &&
+                AudioService.testPlayCompletedCount == 2 &&
+                AudioService.testLastPlaybackError == null
+        )
+
+        val completedText = manager.activeNotifications
+            .firstOrNull { it.id == 41 }
+            ?.notification
+            ?.extras
+            ?.getCharSequence(android.app.Notification.EXTRA_TEXT)
+            ?.toString()
+        assertTrue("Expected completion notification, got: $completedText", completedText == "اكتمل")
     }
 
     private fun writeToneWav(file: File, durationSeconds: Int) {
