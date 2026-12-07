@@ -1,7 +1,7 @@
 name: Android APK and emulator tests
 on:
   push:
-    branches: [main]
+    branches: [main, media3-playback-migration]
   workflow_dispatch:
 
 permissions:
