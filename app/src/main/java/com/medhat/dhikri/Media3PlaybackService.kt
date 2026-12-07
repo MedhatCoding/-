@@ -28,7 +28,7 @@ class Media3PlaybackService : MediaSessionService() {
                     .setUsage(C.USAGE_ALARM)
                     .setContentType(C.AUDIO_CONTENT_TYPE_SONIFICATION)
                     .build(),
-                true
+                false
             )
             setWakeMode(C.WAKE_MODE_LOCAL)
             addListener(object : Player.Listener {
