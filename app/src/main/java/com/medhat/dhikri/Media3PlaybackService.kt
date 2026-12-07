@@ -1,6 +1,8 @@
 package com.medhat.dhikri
 
 import android.app.Service
+import android.content.Context
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import androidx.media3.common.C
@@ -17,6 +19,7 @@ class Media3PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var remainingPlays = 1
     private var currentUri: Uri? = null
+    private var currentTitle: String = "ذِكري"
 
     override fun onCreate() {
         super.onCreate()
@@ -33,11 +36,13 @@ class Media3PlaybackService : MediaSessionService() {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState != Player.STATE_ENDED) return
                     remainingPlays--
+                    testPlayCompletedCount++
                     val uri = currentUri
                     if (remainingPlays > 0 && uri != null) {
                         setMediaItem(MediaItem.fromUri(uri))
                         prepare()
                         play()
+                        testPlayStartedCount++
                     } else {
                         stop()
                         clearMediaItems()
@@ -53,23 +58,24 @@ class Media3PlaybackService : MediaSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
+            ACTION_STOP, "stop" -> {
                 player.stop()
                 player.clearMediaItems()
                 stopSelf()
                 return Service.START_NOT_STICKY
             }
-            ACTION_PAUSE -> {
+            ACTION_PAUSE, "pause" -> {
                 player.pause()
                 return Service.START_NOT_STICKY
             }
-            ACTION_RESUME -> {
+            ACTION_RESUME, "resume" -> {
                 player.play()
                 return Service.START_NOT_STICKY
             }
         }
         val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return Service.START_NOT_STICKY
         currentUri = Uri.parse(rawUri)
+        currentTitle = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري"
         remainingPlays = intent.getIntExtra(EXTRA_COUNT, 1).coerceAtLeast(1)
         player.volume = intent.getIntExtra(EXTRA_VOLUME, 80).coerceIn(0, 100) / 100f
         player.setMediaItem(
@@ -84,6 +90,7 @@ class Media3PlaybackService : MediaSessionService() {
         )
         player.prepare()
         player.play()
+        testPlayStartedCount++
         return Service.START_NOT_STICKY
     }
 
@@ -95,6 +102,23 @@ class Media3PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        @Volatile var testPlayStartedCount = 0
+            private set
+        @Volatile var testPlayCompletedCount = 0
+            private set
+        @Volatile var testLastPlaybackError: String? = null
+            private set
+
+        fun start(context: Context, audio: String, title: String, count: Int, volume: Int) {
+            val intent = Intent(context, Media3PlaybackService::class.java)
+                .putExtra(EXTRA_AUDIO, audio)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_COUNT, count)
+                .putExtra(EXTRA_VOLUME, volume)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+            else context.startService(intent)
+        }
+
         const val ACTION_PAUSE = "com.medhat.dhikri.MEDIA_PAUSE"
         const val ACTION_RESUME = "com.medhat.dhikri.MEDIA_RESUME"
         const val ACTION_STOP = "com.medhat.dhikri.MEDIA_STOP"
