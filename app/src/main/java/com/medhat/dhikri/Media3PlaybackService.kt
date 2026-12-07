@@ -74,6 +74,12 @@ class Media3PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
+    // Use the app's notification with explicit pause/resume/stop actions instead of
+    // Media3's generic notification. Keep foreground promotion under this service's control.
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        ensureForeground(if (player.isPlaying) "يعمل الآن" else "متوقف مؤقتًا")
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // startForegroundService() must be promoted immediately, before preparing/decoding media.
         ensureForeground("جارٍ تجهيز التسجيل")
