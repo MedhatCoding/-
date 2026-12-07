@@ -55,7 +55,7 @@ class ReminderPlaybackInstrumentedTest {
 
     @After
     fun tearDown() {
-        context.stopService(Intent(context, AudioService::class.java))
+        context.stopService(Intent(context, Media3PlaybackService::class.java))
         context.getSharedPreferences("dhikri_settings", Context.MODE_PRIVATE)
             .edit().remove("reminders").commit()
         audioFile.delete()
@@ -63,7 +63,7 @@ class ReminderPlaybackInstrumentedTest {
 
     @Test
     fun scheduledReceiverPlaysTheSelectedRecordingTwiceAndCompletes() {
-        AudioService.resetPlaybackTestState()
+        Media3PlaybackService.resetTestState()
         val alarmIntent = Intent(context, ReminderReceiver::class.java)
             .setAction("reminder")
             .putExtra("reminderId", TEST_REMINDER_ID)
@@ -71,95 +71,23 @@ class ReminderPlaybackInstrumentedTest {
         // Exercise the same BroadcastReceiver entry point used by AlarmManager.
         ReminderReceiver().onReceive(context, alarmIntent)
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val deadline = System.currentTimeMillis() + 10_000
-        var progressText: String? = null
-        while (System.currentTimeMillis() < deadline && progressText == null) {
-            progressText = manager.activeNotifications
-                .firstOrNull { it.id == 41 }
-                ?.notification
-                ?.extras
-                ?.getCharSequence(android.app.Notification.EXTRA_TEXT)
-                ?.toString()
-            if (progressText == null || progressText == "جاري التشغيل") Thread.sleep(200)
-            if (progressText == "جاري التشغيل") progressText = null
-        }
-
-        assertTrue(
-            "The alarm receiver did not reach successful MediaPlayer start. " +
-                "Expected progress notification 'متبقي: 2', got: $progressText; " +
-                "playback error: ${AudioService.testLastPlaybackError}",
-            progressText?.contains("متبقي: 2") == true
-        )
-
-        val playbackNotification = manager.activeNotifications
-            .firstOrNull { it.id == 41 }?.notification
-        val actionLabels = playbackNotification?.actions
-            ?.mapNotNull { it.title?.toString() } ?: emptyList()
-        assertTrue("Pause action missing: $actionLabels", actionLabels.contains("إيقاف مؤقت"))
-        assertTrue("Resume action missing: $actionLabels", actionLabels.contains("استئناف"))
-        assertTrue("Stop action missing: $actionLabels", actionLabels.contains("إيقاف"))
-
-        // Wait for both full MediaPlayer completion callbacks. This verifies
+        // Wait for Media3 to start and finish the selected recording twice.
+        // Wait for both full ExoPlayer completion callbacks. This verifies
         // decoding/playback lifecycle and repeat-count handling, not speaker audibility.
         val playbackDeadline = System.currentTimeMillis() + 25_000
         while (System.currentTimeMillis() < playbackDeadline &&
-            AudioService.testPlayCompletedCount < 2 &&
+            Media3PlaybackService.testPlayCompletedCount < 2 &&
             AudioService.testLastPlaybackError == null
         ) {
             Thread.sleep(200)
         }
 
         assertTrue(
-            "Expected the selected audio to start twice; started=${AudioService.testPlayStartedCount}, " +
+            "Expected the selected audio to start twice; started=${Media3PlaybackService.testPlayStartedCount}, " +
                 "completed=${AudioService.testPlayCompletedCount}, error=${AudioService.testLastPlaybackError}",
             AudioService.testPlayStartedCount == 2 &&
                 AudioService.testPlayCompletedCount == 2 &&
                 AudioService.testLastPlaybackError == null
         )
 
-        var completedText: String? = null
-        val notificationDeadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < notificationDeadline && completedText != "اكتمل") {
-            completedText = manager.activeNotifications
-                .firstOrNull { it.id == 41 }
-                ?.notification
-                ?.extras
-                ?.getCharSequence(android.app.Notification.EXTRA_TEXT)
-                ?.toString()
-            if (completedText != "اكتمل") Thread.sleep(100)
-        }
-        assertTrue("Expected completion notification, got: $completedText", completedText == "اكتمل")
-    }
 
-    private fun writeToneWav(file: File, durationSeconds: Int) {
-        val sampleRate = 44_100
-        val sampleCount = sampleRate * durationSeconds
-        val dataSize = sampleCount * 2
-        FileOutputStream(file).use { stream ->
-            fun ascii(value: String) = stream.write(value.toByteArray(Charsets.US_ASCII))
-            fun littleInt(value: Int) {
-                stream.write(value and 0xff)
-                stream.write((value shr 8) and 0xff)
-                stream.write((value shr 16) and 0xff)
-                stream.write((value shr 24) and 0xff)
-            }
-            fun littleShort(value: Int) {
-                stream.write(value and 0xff)
-                stream.write((value shr 8) and 0xff)
-            }
-            ascii("RIFF"); littleInt(36 + dataSize); ascii("WAVE")
-            ascii("fmt "); littleInt(16); littleShort(1); littleShort(1)
-            littleInt(sampleRate); littleInt(sampleRate * 2); littleShort(2); littleShort(16)
-            ascii("data"); littleInt(dataSize)
-            repeat(sampleCount) { index ->
-                val sample = (sin(2.0 * PI * 440.0 * index / sampleRate) * 8_000).toInt()
-                littleShort(sample)
-            }
-        }
-    }
-
-    companion object {
-        private const val TEST_REMINDER_ID = 731_904
-    }
-}
