@@ -110,12 +110,17 @@ class ReminderPlaybackInstrumentedTest {
                 AudioService.testLastPlaybackError == null
         )
 
-        val completedText = manager.activeNotifications
-            .firstOrNull { it.id == 41 }
-            ?.notification
-            ?.extras
-            ?.getCharSequence(android.app.Notification.EXTRA_TEXT)
-            ?.toString()
+        var completedText: String? = null
+        val notificationDeadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < notificationDeadline && completedText != "اكتمل") {
+            completedText = manager.activeNotifications
+                .firstOrNull { it.id == 41 }
+                ?.notification
+                ?.extras
+                ?.getCharSequence(android.app.Notification.EXTRA_TEXT)
+                ?.toString()
+            if (completedText != "اكتمل") Thread.sleep(100)
+        }
         assertTrue("Expected completion notification, got: $completedText", completedText == "اكتمل")
     }
 
