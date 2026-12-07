@@ -110,12 +110,12 @@ class ReminderReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         when(intent.action) {
             "morning" -> { prefs(context).edit().putBoolean("active",true).apply();ReminderScheduler.reschedule(context,readReminders(context));ReminderScheduler.powerTimes(context) }
-            "sleep" -> { prefs(context).edit().putBoolean("active",false).apply();ReminderScheduler.reschedule(context,readReminders(context));context.stopService(Intent(context,AudioService::class.java));ReminderScheduler.powerTimes(context) }
+            "sleep" -> { prefs(context).edit().putBoolean("active",false).apply();ReminderScheduler.reschedule(context,readReminders(context));context.stopService(Intent(context,Media3PlaybackService::class.java));ReminderScheduler.powerTimes(context) }
             "reminder" -> {
                 if(!prefs(context).getBoolean("active",true))return
                 val id=intent.getIntExtra("reminderId",-1)
                 val r=readReminders(context).firstOrNull { it.id==id && it.enabled }?:return
-                if(r.audio.isNotBlank())AudioService.start(context,r.audio,r.text,r.count);ReminderScheduler.scheduleNext(context,r)
+                if(r.audio.isNotBlank())Media3PlaybackService.start(context,r.audio,r.text,r.count,prefs(context).getInt("playback_volume",80));ReminderScheduler.scheduleNext(context,r)
             }
         }
     }
@@ -125,7 +125,7 @@ class BootReceiver:BroadcastReceiver() {
 }
 class AudioActionReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
-        val i=Intent(context,AudioService::class.java).setAction(intent.action)
+        val i=Intent(context,Media3PlaybackService::class.java).setAction(intent.action)
         if(Build.VERSION.SDK_INT>=26)context.startForegroundService(i) else context.startService(i)
     }
 }
@@ -388,7 +388,7 @@ class MainActivity:ComponentActivity() {
                             Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "بداية ${r.startTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
                             Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick={AudioService.start(this@MainActivity,r.audio,r.text,r.count);message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
+                                TextButton(onClick={Media3PlaybackService.start(this@MainActivity,r.audio,r.text,r.count,prefs(this@MainActivity).getInt("playback_volume",80));message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
                             }
