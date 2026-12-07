@@ -258,7 +258,7 @@ class MainActivity:ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
             Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
             Text("كل تذكير يشغّل التسجيل الصوتي الذي تختاره له",color=Color.White)
-            LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 item {
                     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
@@ -266,7 +266,7 @@ class MainActivity:ComponentActivity() {
                     Text("مستوى صوت التسجيلات",color=Color(0xFFD5B36A),fontSize=18.sp)
                     Text("${playbackVolume.toInt()}%",color=Color.White)
                     Slider(value=playbackVolume,onValueChange={playbackVolume=it},valueRange=0f..100f,onValueChangeFinished={prefs(this@MainActivity).edit().putInt("playback_volume",playbackVolume.toInt()).apply()})
-                    Text("يتحكم هذا المستوى في صوت التسجيلات التي يشغلها التطبيق.",color=Color.White,fontSize=13.sp)
+                    Text("يتحكم هذا المستوى في صوت التسجيلات. التشغيل يستخدم قناة صوت المنبّه، وليس مستوى صوت الإشعارات أو الرنين.",color=Color.White,fontSize=13.sp)
                 }
             }
             Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
