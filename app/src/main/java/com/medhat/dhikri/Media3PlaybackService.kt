@@ -1,9 +1,14 @@
 package com.medhat.dhikri
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
-import android.os.Build
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.Build
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -12,7 +17,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
-/** Media3 playback engine; Android media controls are backed by a MediaSession. */
+/** Media3 playback engine with an immediate foreground notification and transport actions. */
 class Media3PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
@@ -22,6 +27,7 @@ class Media3PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        createNotificationChannel()
         player = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
@@ -34,8 +40,11 @@ class Media3PlaybackService : MediaSessionService() {
             addListener(object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     testLastPlaybackError = error.message ?: error.errorCodeName
+                    updateForegroundNotification("تعذر تشغيل التسجيل")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState != Player.STATE_ENDED) return
                     remainingPlays--
@@ -46,11 +55,17 @@ class Media3PlaybackService : MediaSessionService() {
                         prepare()
                         play()
                         testPlayStartedCount++
+                        updateForegroundNotification("جارٍ تشغيل التسجيل")
                     } else {
                         stop()
                         clearMediaItems()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
+                }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    updateForegroundNotification(if (isPlaying) "يعمل الآن" else "متوقف مؤقتًا")
                 }
             })
         }
@@ -60,23 +75,29 @@ class Media3PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForegroundService() must be promoted immediately, before preparing/decoding media.
+        ensureForeground("جارٍ تجهيز التسجيل")
         val serviceResult = super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP, "stop" -> {
                 player.stop()
                 player.clearMediaItems()
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return serviceResult
             }
             ACTION_PAUSE, "pause" -> {
                 player.pause()
+                updateForegroundNotification("متوقف مؤقتًا")
                 return serviceResult
             }
             ACTION_RESUME, "resume" -> {
                 player.play()
+                updateForegroundNotification("يعمل الآن")
                 return serviceResult
             }
         }
+
         val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return serviceResult
         currentUri = Uri.parse(rawUri)
         currentTitle = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري"
@@ -87,7 +108,7 @@ class Media3PlaybackService : MediaSessionService() {
                 .setUri(currentUri!!)
                 .setMediaMetadata(
                     androidx.media3.common.MediaMetadata.Builder()
-                        .setTitle(intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري")
+                        .setTitle(currentTitle)
                         .build()
                 )
                 .build()
@@ -95,7 +116,66 @@ class Media3PlaybackService : MediaSessionService() {
         player.prepare()
         player.play()
         testPlayStartedCount++
+        updateForegroundNotification("جارٍ تشغيل التسجيل")
         return serviceResult
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(NOTIFICATION_CHANNEL, "تشغيل الأذكار", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val actionIntent = Intent(this, AudioActionReceiver::class.java).setAction(action)
+        return PendingIntent.getBroadcast(
+            this, requestCode, actionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun buildPlaybackNotification(status: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, NOTIFICATION_CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        builder.setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(currentTitle)
+            .setContentText(status)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_pause, "إيقاف مؤقت",
+                actionPendingIntent(ACTION_PAUSE, 42)
+            ).build())
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_play, "استئناف",
+                actionPendingIntent(ACTION_RESUME, 43)
+            ).build())
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_menu_close_clear_cancel, "إيقاف",
+                actionPendingIntent(ACTION_STOP, 44)
+            ).build())
+        return builder.build()
+    }
+
+    private fun ensureForeground(status: String) {
+        val notification = buildPlaybackNotification(status)
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        testForegroundStartCount++
+    }
+
+    private fun updateForegroundNotification(status: String) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildPlaybackNotification(status))
+        }
     }
 
     override fun onDestroy() {
@@ -106,14 +186,24 @@ class Media3PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private const val NOTIFICATION_ID = 41
+        private const val NOTIFICATION_CHANNEL = "dhikri_media_playback"
+
         @Volatile var testPlayStartedCount = 0
             private set
         @Volatile var testPlayCompletedCount = 0
             private set
+        @Volatile var testForegroundStartCount = 0
+            private set
         @Volatile var testLastPlaybackError: String? = null
             private set
 
-        fun resetTestState() { testPlayStartedCount = 0; testPlayCompletedCount = 0; testLastPlaybackError = null }
+        fun resetTestState() {
+            testPlayStartedCount = 0
+            testPlayCompletedCount = 0
+            testForegroundStartCount = 0
+            testLastPlaybackError = null
+        }
 
         fun start(context: Context, audio: String, title: String, count: Int, volume: Int) {
             val intent = Intent(context, Media3PlaybackService::class.java)
