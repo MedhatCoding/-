@@ -92,6 +92,14 @@ class ReminderPlaybackInstrumentedTest {
             progressText?.contains("متبقي: 2") == true
         )
 
+        val playbackNotification = manager.activeNotifications
+            .firstOrNull { it.id == 41 }?.notification
+        val actionLabels = playbackNotification?.actions
+            ?.mapNotNull { it.title?.toString() } ?: emptyList()
+        assertTrue("Pause action missing: $actionLabels", actionLabels.contains("إيقاف مؤقت"))
+        assertTrue("Resume action missing: $actionLabels", actionLabels.contains("استئناف"))
+        assertTrue("Stop action missing: $actionLabels", actionLabels.contains("إيقاف"))
+
         // Wait for both full MediaPlayer completion callbacks. This verifies
         // decoding/playback lifecycle and repeat-count handling, not speaker audibility.
         val playbackDeadline = System.currentTimeMillis() + 25_000
