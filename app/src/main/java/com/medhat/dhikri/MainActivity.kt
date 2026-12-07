@@ -147,6 +147,7 @@ class AudioService:Service() {
             else -> {
                 val audio=intent?.getStringExtra("audio")?:return START_NOT_STICKY
                 currentTitle=intent.getStringExtra("title")?:"ذكر";remaining=intent.getIntExtra("count",1).coerceAtLeast(1);paused=false
+                resetPlaybackTestState()
                 startForeground(41,buildNotification("جاري التشغيل"));playOne(audio)
             }
         }
@@ -173,8 +174,9 @@ class AudioService:Service() {
                 val volume=(prefs(this@AudioService).getInt("playback_volume",80).coerceIn(0,100)/100f)
                 setVolume(volume,volume)
                 setDataSource(this@AudioService,Uri.parse(audio))
-                setOnCompletionListener { remaining--;if(remaining>0)playOne(audio) else {showNotification("اكتمل");stopForeground(STOP_FOREGROUND_DETACH);stopSelf()} }
+                setOnCompletionListener { testPlayCompletedCount++; remaining--;if(remaining>0)playOne(audio) else {showNotification("اكتمل");stopForeground(STOP_FOREGROUND_DETACH);stopSelf()} }
                 setOnErrorListener { _,what,extra->
+                    testLastPlaybackError="MediaPlayer error $what/$extra"
                     showNotification("تعذر تشغيل التسجيل ($what/$extra)")
                     stopPlayback()
                     stopForeground(STOP_FOREGROUND_DETACH)
@@ -183,8 +185,10 @@ class AudioService:Service() {
                 }
                 prepare();start()
             }
+            testPlayStartedCount++
             showNotification("متبقي: $remaining")
         }.onFailure { error ->
+            testLastPlaybackError=error.message ?: error.javaClass.simpleName
             showNotification("فشل تشغيل الصوت: "+(error.message ?: "خطأ غير معروف"))
             stopPlayback()
             stopForeground(STOP_FOREGROUND_DETACH)
@@ -194,6 +198,13 @@ class AudioService:Service() {
     private fun stopPlayback(){player?.let { runCatching{it.stop()};runCatching{it.release()} };player=null}
     override fun onDestroy(){stopPlayback();super.onDestroy()}
     companion object {
+        @Volatile var testPlayStartedCount=0
+            private set
+        @Volatile var testPlayCompletedCount=0
+            private set
+        @Volatile var testLastPlaybackError:String?=null
+            private set
+        fun resetPlaybackTestState() { testPlayStartedCount=0;testPlayCompletedCount=0;testLastPlaybackError=null }
         fun start(c:Context,uri:String,title:String,count:Int) {
             val i=Intent(c,AudioService::class.java).putExtra("audio",uri).putExtra("title",title).putExtra("count",count)
             if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i) else c.startService(i)
