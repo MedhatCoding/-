@@ -77,17 +77,17 @@ class ReminderPlaybackInstrumentedTest {
         val playbackDeadline = System.currentTimeMillis() + 25_000
         while (System.currentTimeMillis() < playbackDeadline &&
             Media3PlaybackService.testPlayCompletedCount < 2 &&
-            AudioService.testLastPlaybackError == null
+            Media3PlaybackService.testLastPlaybackError == null
         ) {
             Thread.sleep(200)
         }
 
         assertTrue(
             "Expected the selected audio to start twice; started=${Media3PlaybackService.testPlayStartedCount}, " +
-                "completed=${AudioService.testPlayCompletedCount}, error=${AudioService.testLastPlaybackError}",
-            AudioService.testPlayStartedCount == 2 &&
-                AudioService.testPlayCompletedCount == 2 &&
-                AudioService.testLastPlaybackError == null
+                "completed=${Media3PlaybackService.testPlayCompletedCount}, error=${Media3PlaybackService.testLastPlaybackError}",
+            Media3PlaybackService.testPlayStartedCount == 2 &&
+                Media3PlaybackService.testPlayCompletedCount == 2 &&
+                Media3PlaybackService.testLastPlaybackError == null
         )
 
 
