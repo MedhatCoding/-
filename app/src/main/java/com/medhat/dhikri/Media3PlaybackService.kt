@@ -74,10 +74,10 @@ class Media3PlaybackService : MediaSessionService() {
             }
             ACTION_RESUME, "resume" -> {
                 player.play()
-                return Service.START_NOT_STICKY
+                return serviceResult
             }
         }
-        val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return Service.START_NOT_STICKY
+        val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return serviceResult
         currentUri = Uri.parse(rawUri)
         currentTitle = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري"
         remainingPlays = intent.getIntExtra(EXTRA_COUNT, 1).coerceAtLeast(1)
@@ -95,7 +95,7 @@ class Media3PlaybackService : MediaSessionService() {
         player.prepare()
         player.play()
         testPlayStartedCount++
-        return Service.START_NOT_STICKY
+        return serviceResult
     }
 
     override fun onDestroy() {
