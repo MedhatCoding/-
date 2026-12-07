@@ -1,6 +1,7 @@
 package com.medhat.dhikri
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -67,6 +68,24 @@ class ReminderPlaybackInstrumentedTest {
 
         // Exercise the same BroadcastReceiver entry point used by AlarmManager.
         ReminderReceiver().onReceive(context, alarmIntent)
+
+        val foregroundDeadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < foregroundDeadline &&
+            Media3PlaybackService.testForegroundStartCount < 1
+        ) {
+            Thread.sleep(100)
+        }
+        assertTrue(
+            "Playback service did not enter foreground immediately",
+            Media3PlaybackService.testForegroundStartCount >= 1
+        )
+        val playbackNotification = context.getSystemService(NotificationManager::class.java)
+            .activeNotifications.firstOrNull { it.id == 41 }
+        assertTrue("Playback notification was not posted", playbackNotification != null)
+        assertTrue(
+            "Expected pause, resume, and stop notification actions",
+            playbackNotification!!.notification.actions?.size == 3
+        )
 
         // Wait for both full ExoPlayer completion callbacks. This verifies
         // decoding/playback lifecycle and repeat-count handling, not speaker audibility.
