@@ -3,10 +3,7 @@ package com.medhat.dhikri
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.media.AudioFormat
-import android.media.AudioRecord
 import android.net.Uri
-import android.app.NotificationManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -71,7 +68,6 @@ class ReminderPlaybackInstrumentedTest {
         // Exercise the same BroadcastReceiver entry point used by AlarmManager.
         ReminderReceiver().onReceive(context, alarmIntent)
 
-        // Wait for Media3 to start and finish the selected recording twice.
         // Wait for both full ExoPlayer completion callbacks. This verifies
         // decoding/playback lifecycle and repeat-count handling, not speaker audibility.
         val playbackDeadline = System.currentTimeMillis() + 25_000
@@ -89,5 +85,48 @@ class ReminderPlaybackInstrumentedTest {
                 Media3PlaybackService.testPlayCompletedCount == 2 &&
                 Media3PlaybackService.testLastPlaybackError == null
         )
+    }
 
+    private fun writeToneWav(file: File, durationSeconds: Int) {
+        val sampleRate = 44_100
+        val channels = 1
+        val bitsPerSample = 16
+        val sampleCount = sampleRate * durationSeconds
+        val dataSize = sampleCount * channels * bitsPerSample / 8
+        FileOutputStream(file).use { output ->
+            fun writeAscii(value: String) = output.write(value.toByteArray(Charsets.US_ASCII))
+            fun writeIntLE(value: Int) {
+                output.write(value and 0xff)
+                output.write((value shr 8) and 0xff)
+                output.write((value shr 16) and 0xff)
+                output.write((value shr 24) and 0xff)
+            }
+            fun writeShortLE(value: Int) {
+                output.write(value and 0xff)
+                output.write((value shr 8) and 0xff)
+            }
+            writeAscii("RIFF")
+            writeIntLE(36 + dataSize)
+            writeAscii("WAVE")
+            writeAscii("fmt ")
+            writeIntLE(16)
+            writeShortLE(1)
+            writeShortLE(channels)
+            writeIntLE(sampleRate)
+            writeIntLE(sampleRate * channels * bitsPerSample / 8)
+            writeShortLE(channels * bitsPerSample / 8)
+            writeShortLE(bitsPerSample)
+            writeAscii("data")
+            writeIntLE(dataSize)
+            for (i in 0 until sampleCount) {
+                val envelope = minOf(1.0, i / 300.0, (sampleCount - i) / 300.0)
+                val sample = (sin(2.0 * PI * 440.0 * i / sampleRate) * 8_000.0 * envelope).toInt()
+                writeShortLE(sample)
+            }
+        }
+    }
 
+    companion object {
+        private const val TEST_REMINDER_ID = 987654
+    }
+}
