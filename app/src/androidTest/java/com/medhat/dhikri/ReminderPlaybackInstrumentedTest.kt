@@ -165,6 +165,46 @@ class ReminderPlaybackInstrumentedTest {
         longFile.delete()
     }
 
+    @Test
+    fun aSecondReminderQueuesInsteadOfInterruptingLongMorningAdhkar() {
+        val longFile = File(context.cacheDir, "ci-long-morning-adhkar.wav")
+        val shortFile = File(context.cacheDir, "ci-next-reminder.wav")
+        writeSilentWav(longFile, durationSeconds = 21 * 60)
+        writeToneWav(shortFile, durationSeconds = 5)
+        Media3PlaybackService.resetTestState()
+
+        Media3PlaybackService.start(context, Uri.fromFile(longFile).toString(), "أذكار الصباح الطويلة", 1, 80)
+        Media3PlaybackService.start(context, Uri.fromFile(shortFile).toString(), "التذكير التالي", 1, 80)
+
+        val deadline = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < deadline &&
+            (Media3PlaybackService.testCurrentDurationMs <= 20 * 60 * 1000L ||
+                !Media3PlaybackService.testIsPlaying ||
+                Media3PlaybackService.testQueuedRequestCount != 1) &&
+            Media3PlaybackService.testLastPlaybackError == null
+        ) {
+            Thread.sleep(200)
+        }
+
+        assertTrue(
+            "The second reminder must wait while the >20-minute recording continues. " +
+                "durationMs=${Media3PlaybackService.testCurrentDurationMs}, " +
+                "playing=${Media3PlaybackService.testIsPlaying}, " +
+                "queued=${Media3PlaybackService.testQueuedRequestCount}, " +
+                "title=${Media3PlaybackService.testCurrentTitle}, " +
+                "error=${Media3PlaybackService.testLastPlaybackError}",
+            Media3PlaybackService.testCurrentDurationMs > 20 * 60 * 1000L &&
+                Media3PlaybackService.testIsPlaying &&
+                Media3PlaybackService.testQueuedRequestCount == 1 &&
+                Media3PlaybackService.testCurrentTitle == "أذكار الصباح الطويلة" &&
+                Media3PlaybackService.testLastPlaybackError == null
+        )
+
+        context.stopService(Intent(context, Media3PlaybackService::class.java))
+        longFile.delete()
+        shortFile.delete()
+    }
+
     private fun writeSilentWav(file: File, durationSeconds: Int) {
         val sampleRate = 8_000
         val dataSize = sampleRate * durationSeconds * 2
