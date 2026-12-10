@@ -110,6 +110,51 @@ class ReminderPlaybackInstrumentedTest {
     }
 
     @Test
+    fun notificationPauseResumeAndStopActionsControlActualPlayback() {
+        Media3PlaybackService.resetTestState()
+        Media3PlaybackService.start(
+            context,
+            Uri.fromFile(audioFile).toString(),
+            "اختبار أزرار الإشعار",
+            1,
+            80
+        )
+
+        fun waitFor(timeoutMs: Long, condition: () -> Boolean): Boolean {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline && !condition()) Thread.sleep(100)
+            return condition()
+        }
+
+        assertTrue("Playback did not start", waitFor(5_000) { Media3PlaybackService.testIsPlaying })
+        val manager = context.getSystemService(NotificationManager::class.java)
+        var notification = manager.activeNotifications.firstOrNull { it.id == 41 }?.notification
+        assertTrue("Playback notification missing", notification != null)
+        val actions = notification!!.actions
+        assertTrue("Expected three notification actions", actions != null && actions.size == 3)
+
+        // Send the actual PendingIntent attached to each notification action.
+        actions!![0].actionIntent.send()
+        assertTrue("Pause action did not pause ExoPlayer", waitFor(5_000) { !Media3PlaybackService.testIsPlaying })
+
+        actions[1].actionIntent.send()
+        assertTrue("Resume action did not resume ExoPlayer", waitFor(5_000) { Media3PlaybackService.testIsPlaying })
+
+        // Refresh after resume and use the current stop PendingIntent.
+        notification = manager.activeNotifications.firstOrNull { it.id == 41 }?.notification
+        assertTrue("Notification disappeared before stop action", notification != null)
+        val stopAction = notification!!.actions?.firstOrNull { it.title?.toString() == "إيقاف" }
+        assertTrue("Stop action missing from notification", stopAction != null)
+        stopAction!!.actionIntent.send()
+
+        assertTrue(
+            "Stop action did not remove the playback notification",
+            waitFor(5_000) { manager.activeNotifications.none { it.id == 41 } }
+        )
+        assertTrue("Player still reports active playback after stop", !Media3PlaybackService.testIsPlaying)
+    }
+
+    @Test
     fun intervalScheduleUsesSavedAnchorAcrossMidnightAndSleepWake() {
         val zone = ZoneId.of("UTC")
         fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
