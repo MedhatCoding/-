@@ -9,6 +9,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertTrue
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.Instant
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,6 +107,84 @@ class ReminderPlaybackInstrumentedTest {
                 Media3PlaybackService.testPlayCompletedCount == 2 &&
                 Media3PlaybackService.testLastPlaybackError == null
         )
+    }
+
+    @Test
+    fun intervalScheduleUsesOriginalStartTimeGrid() {
+        val zone = ZoneId.of("UTC")
+        fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
+        fun local(value: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(value), zone).toString()
+
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T07:00:00"), "08:00", 30, zone)) == "2026-12-10T08:00")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T08:10:00"), "08:00", 30, zone)) == "2026-12-10T08:30")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T08:30:00"), "08:00", 30, zone)) == "2026-12-10T09:00")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T23:50:00"), "23:00", 30, zone)) == "2026-12-11T00:00")
+        // Reopening after midnight resumes yesterday's grid, rather than skipping to 23:00.
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-11T00:10:00"), "23:00", 30, zone)) == "2026-12-11T00:30")
+    }
+
+    @Test
+    fun dailyScheduleUsesLocalClockAndMovesToTomorrowAfterMissedTime() {
+        val zone = ZoneId.of("UTC")
+        fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
+        fun local(value: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(value), zone).toString()
+
+        assertTrue(local(ReminderTimeCalculator.nextDaily(millis("2026-12-10T06:59:00"), "07:00", zone)) == "2026-12-10T07:00")
+        assertTrue(local(ReminderTimeCalculator.nextDaily(millis("2026-12-10T07:00:00"), "07:00", zone)) == "2026-12-11T07:00")
+    }
+
+    @Test
+    fun media3KeepsTwentyOneMinuteRecordingLoadedAndPlaying() {
+        val longFile = File(context.cacheDir, "ci-long-reminder.wav")
+        writeSilentWav(longFile, durationSeconds = 21 * 60)
+        Media3PlaybackService.resetTestState()
+        Media3PlaybackService.start(context, Uri.fromFile(longFile).toString(), "اختبار تسجيل طويل", 1, 80)
+
+        val deadline = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < deadline &&
+            (Media3PlaybackService.testCurrentDurationMs <= 20 * 60 * 1000L ||
+                !Media3PlaybackService.testIsPlaying) &&
+            Media3PlaybackService.testLastPlaybackError == null
+        ) {
+            Thread.sleep(200)
+        }
+
+        assertTrue(
+            "A recording longer than 20 minutes must load and remain in playback. " +
+                "durationMs=${Media3PlaybackService.testCurrentDurationMs}, " +
+                "playing=${Media3PlaybackService.testIsPlaying}, error=${Media3PlaybackService.testLastPlaybackError}",
+            Media3PlaybackService.testCurrentDurationMs > 20 * 60 * 1000L &&
+                Media3PlaybackService.testIsPlaying &&
+                Media3PlaybackService.testLastPlaybackError == null
+        )
+        context.stopService(Intent(context, Media3PlaybackService::class.java))
+        longFile.delete()
+    }
+
+    private fun writeSilentWav(file: File, durationSeconds: Int) {
+        val sampleRate = 8_000
+        val dataSize = sampleRate * durationSeconds * 2
+        FileOutputStream(file).use { output ->
+            fun writeAscii(value: String) = output.write(value.toByteArray(Charsets.US_ASCII))
+            fun writeIntLE(value: Int) {
+                output.write(value and 0xff); output.write((value shr 8) and 0xff)
+                output.write((value shr 16) and 0xff); output.write((value shr 24) and 0xff)
+            }
+            fun writeShortLE(value: Int) {
+                output.write(value and 0xff); output.write((value shr 8) and 0xff)
+            }
+            writeAscii("RIFF"); writeIntLE(36 + dataSize); writeAscii("WAVE")
+            writeAscii("fmt "); writeIntLE(16); writeShortLE(1); writeShortLE(1)
+            writeIntLE(sampleRate); writeIntLE(sampleRate * 2); writeShortLE(2); writeShortLE(16)
+            writeAscii("data"); writeIntLE(dataSize)
+            val silence = ByteArray(64 * 1024)
+            var remaining = dataSize
+            while (remaining > 0) {
+                val chunk = minOf(remaining, silence.size)
+                output.write(silence, 0, chunk)
+                remaining -= chunk
+            }
+        }
     }
 
     private fun writeToneWav(file: File, durationSeconds: Int) {
