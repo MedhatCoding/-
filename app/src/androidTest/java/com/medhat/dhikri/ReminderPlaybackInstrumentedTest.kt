@@ -110,17 +110,21 @@ class ReminderPlaybackInstrumentedTest {
     }
 
     @Test
-    fun intervalScheduleUsesOriginalStartTimeGrid() {
+    fun intervalScheduleUsesSavedAnchorAcrossMidnightAndSleepWake() {
         val zone = ZoneId.of("UTC")
         fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
         fun local(value: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(value), zone).toString()
+        val anchor = ReminderTimeCalculator.anchorForToday(millis("2026-12-10T07:00:00"), "08:00", zone)
 
-        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T07:00:00"), "08:00", 30, zone)) == "2026-12-10T08:00")
-        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T08:10:00"), "08:00", 30, zone)) == "2026-12-10T08:30")
-        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T08:30:00"), "08:00", 30, zone)) == "2026-12-10T09:00")
-        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T23:50:00"), "23:00", 30, zone)) == "2026-12-11T00:00")
-        // Reopening after midnight resumes yesterday's grid, rather than skipping to 23:00.
-        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-11T00:10:00"), "23:00", 30, zone)) == "2026-12-11T00:30")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T07:00:00"), anchor, 30)) == "2026-12-10T08:00")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T08:10:00"), anchor, 30)) == "2026-12-10T08:30")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T08:30:00"), anchor, 30)) == "2026-12-10T09:00")
+
+        val lateAnchor = millis("2026-12-10T23:00:00")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-10T23:50:00"), lateAnchor, 30)) == "2026-12-11T00:00")
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-11T00:10:00"), lateAnchor, 30)) == "2026-12-11T00:30")
+        // Reopening or waking after a sleep window retains the original interval grid.
+        assertTrue(local(ReminderTimeCalculator.nextInterval(millis("2026-12-11T07:10:00"), anchor, 30)) == "2026-12-11T07:30")
     }
 
     @Test
