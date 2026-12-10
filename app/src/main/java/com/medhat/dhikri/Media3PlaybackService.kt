@@ -46,6 +46,9 @@ class Media3PlaybackService : MediaSessionService() {
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        testCurrentDurationMs = player.duration
+                    }
                     if (playbackState != Player.STATE_ENDED) return
                     remainingPlays--
                     testPlayCompletedCount++
@@ -65,6 +68,7 @@ class Media3PlaybackService : MediaSessionService() {
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    testIsPlaying = isPlaying
                     updateForegroundNotification(if (isPlaying) "يعمل الآن" else "متوقف مؤقتًا")
                 }
             })
@@ -203,12 +207,18 @@ class Media3PlaybackService : MediaSessionService() {
             private set
         @Volatile var testLastPlaybackError: String? = null
             private set
+        @Volatile var testCurrentDurationMs: Long = C.TIME_UNSET
+            private set
+        @Volatile var testIsPlaying: Boolean = false
+            private set
 
         fun resetTestState() {
             testPlayStartedCount = 0
             testPlayCompletedCount = 0
             testForegroundStartCount = 0
             testLastPlaybackError = null
+            testCurrentDurationMs = C.TIME_UNSET
+            testIsPlaying = false
         }
 
         fun start(context: Context, audio: String, title: String, count: Int, volume: Int) {
