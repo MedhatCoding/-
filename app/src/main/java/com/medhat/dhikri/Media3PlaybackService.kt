@@ -253,6 +253,10 @@ class Media3PlaybackService : MediaSessionService() {
             private set
         @Volatile var testIsPlaying: Boolean = false
             private set
+        @Volatile var testQueuedRequestCount: Int = 0
+            private set
+        @Volatile var testCurrentTitle: String = ""
+            private set
 
         fun resetTestState() {
             testPlayStartedCount = 0
