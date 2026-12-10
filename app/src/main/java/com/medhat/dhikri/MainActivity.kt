@@ -88,22 +88,24 @@ private object ReminderScheduler {
             val pi=PendingIntent.getBroadcast(c,r.id,reminderIntent(c,r.id),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             am.cancel(pi)
             if(prefs(c).getBoolean("active",true) && r.enabled && r.audio.isNotBlank()) {
-                val t=parseTime(r.startTime)?:return@forEach
-                val now=Calendar.getInstance()
-                val first=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,t.first);set(Calendar.MINUTE,t.second);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=now.timeInMillis)add(Calendar.DAY_OF_YEAR,1) }
-                schedule(c,r.id,reminderIntent(c,r.id),first.timeInMillis)
+                val nextAt = if (r.mode == "daily") {
+                    ReminderTimeCalculator.nextDaily(System.currentTimeMillis(), r.startTime, java.time.ZoneId.systemDefault())
+                } else {
+                    ReminderTimeCalculator.nextInterval(System.currentTimeMillis(), r.startTime, r.intervalMinutes.coerceAtLeast(1), java.time.ZoneId.systemDefault())
+                }
+                schedule(c,r.id,reminderIntent(c,r.id),nextAt)
             }
         }
     }
     fun scheduleNext(c:Context,r:Reminder) {
         if(!prefs(c).getBoolean("active",true)||!r.enabled)return
-        val cal=Calendar.getInstance()
-        if(r.mode=="daily") {
-            val t=parseTime(r.startTime)?:return
-            cal.set(Calendar.HOUR_OF_DAY,t.first);cal.set(Calendar.MINUTE,t.second);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0)
-            if(cal.timeInMillis<=System.currentTimeMillis())cal.add(Calendar.DAY_OF_YEAR,1)
-        } else cal.add(Calendar.MINUTE,r.intervalMinutes.coerceAtLeast(1))
-        schedule(c,r.id,reminderIntent(c,r.id),cal.timeInMillis)
+        val now = System.currentTimeMillis()
+        val nextAt = if (r.mode == "daily") {
+            ReminderTimeCalculator.nextDaily(now, r.startTime, java.time.ZoneId.systemDefault())
+        } else {
+            ReminderTimeCalculator.nextInterval(now, r.startTime, r.intervalMinutes.coerceAtLeast(1), java.time.ZoneId.systemDefault())
+        }
+        schedule(c,r.id,reminderIntent(c,r.id),nextAt)
     }
 }
 class ReminderReceiver:BroadcastReceiver() {
