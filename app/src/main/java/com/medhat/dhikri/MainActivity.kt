@@ -46,6 +46,9 @@ private fun readReminders(c:Context):List<Reminder> {
     }.getOrNull() }
 }
 private fun saveReminders(c:Context,list:List<Reminder>) {
+    val previousIds=readReminders(c).map { it.id }.toSet()
+    val currentIds=list.map { it.id }.toSet()
+    (previousIds-currentIds).forEach { ReminderScheduler.cancel(c,it) }
     val a=JSONArray()
     list.forEach { r -> a.put(JSONObject().put("id",r.id).put("text",r.text).put("audio",r.audio).put("audioName",r.audioName)
         .put("startTime",r.startTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled).put("mode",r.mode)) }
@@ -64,6 +67,16 @@ private object ReminderScheduler {
         val now=Calendar.getInstance()
         val at=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,hour);set(Calendar.MINUTE,minute);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=now.timeInMillis)add(Calendar.DAY_OF_YEAR,1) }
         schedule(c,request,Intent(c,ReminderReceiver::class.java).setAction(action),at.timeInMillis)
+    }
+    fun cancel(c:Context,id:Int) {
+        val pi=PendingIntent.getBroadcast(c,id,reminderIntent(c,id),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        c.getSystemService(AlarmManager::class.java).cancel(pi)
+        prefs(c).edit().remove("interval_anchor_$id").remove("interval_start_$id")
+            .remove("interval_zone_$id").remove("interval_mode_$id").apply()
+    }
+    private fun clearIntervalAnchor(c:Context,id:Int) {
+        prefs(c).edit().remove("interval_anchor_$id").remove("interval_start_$id")
+            .remove("interval_zone_$id").remove("interval_mode_$id").apply()
     }
     private fun schedule(c:Context,request:Int,intent:Intent,at:Long) {
         val pi=PendingIntent.getBroadcast(c,request,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -110,6 +123,7 @@ private object ReminderScheduler {
             if(prefs(c).getBoolean("active",true) && r.enabled && r.audio.isNotBlank()) {
                 val now=System.currentTimeMillis()
                 val nextAt = if (r.mode == "daily") {
+                    clearIntervalAnchor(c,r.id)
                     ReminderTimeCalculator.nextDaily(now,r.startTime,java.time.ZoneId.systemDefault())
                 } else {
                     intervalNext(c,r,now)
@@ -122,6 +136,7 @@ private object ReminderScheduler {
         if(!prefs(c).getBoolean("active",true)||!r.enabled)return
         val now=System.currentTimeMillis()
         val nextAt = if (r.mode == "daily") {
+            clearIntervalAnchor(c,r.id)
             ReminderTimeCalculator.nextDaily(now,r.startTime,java.time.ZoneId.systemDefault())
         } else {
             intervalNext(c,r,now)
