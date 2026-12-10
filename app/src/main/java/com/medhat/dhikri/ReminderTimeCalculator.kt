@@ -1,20 +1,21 @@
 package com.medhat.dhikri
 
-import java.time.Duration
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.Instant
 
-/**
- * Computes the next wall-clock occurrence for reminder alarms.
- * Interval reminders are anchored to the configured local start time and
- * remain on that minute grid across midnight. Daily reminders stay on local time.
- */
+/** Pure wall-clock calculations for daily and interval reminder alarms. */
 internal object ReminderTimeCalculator {
+    fun anchorForToday(nowMillis: Long, startTime: String, zone: ZoneId): Long {
+        val time = parse(startTime)
+        val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zone)
+        return now.toLocalDate().atTime(time).atZone(zone).toInstant().toEpochMilli()
+    }
+
     fun nextDaily(nowMillis: Long, startTime: String, zone: ZoneId): Long {
         val time = parse(startTime)
-        val now = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMillis), zone)
+        val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zone)
         var candidate = now.toLocalDate().atTime(time).atZone(zone)
         if (candidate.toInstant().toEpochMilli() <= nowMillis) {
             candidate = candidate.toLocalDate().plusDays(1).atTime(time).atZone(zone)
@@ -22,30 +23,14 @@ internal object ReminderTimeCalculator {
         return candidate.toInstant().toEpochMilli()
     }
 
-    fun nextInterval(
-        nowMillis: Long,
-        startTime: String,
-        intervalMinutes: Int,
-        zone: ZoneId
-    ): Long {
+    /** Returns the first interval tick strictly after now, preserving the saved original anchor. */
+    fun nextInterval(nowMillis: Long, anchorMillis: Long, intervalMinutes: Int): Long {
         require(intervalMinutes >= 1) { "intervalMinutes must be positive" }
-        val time = parse(startTime)
-        val now = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMillis), zone)
-        val todayAnchor = now.toLocalDate().atTime(time).atZone(zone)
-        // Before today's configured start, the active grid began yesterday.
-        val anchorDate = if (nowMillis < todayAnchor.toInstant().toEpochMilli()) {
-            now.toLocalDate().minusDays(1)
-        } else {
-            now.toLocalDate()
-        }
-        val anchor = anchorDate.atTime(time).atZone(zone).toInstant()
-        val nowInstant = java.time.Instant.ofEpochMilli(nowMillis)
-        if (nowInstant.isBefore(anchor)) return anchor.toEpochMilli()
-
-        val elapsedMillis = Duration.between(anchor, nowInstant).toMillis()
         val intervalMillis = intervalMinutes.toLong() * 60_000L
+        if (nowMillis < anchorMillis) return anchorMillis
+        val elapsedMillis = nowMillis - anchorMillis
         val nextIndex = elapsedMillis / intervalMillis + 1L
-        return anchor.plusMillis(nextIndex * intervalMillis).toEpochMilli()
+        return anchorMillis + nextIndex * intervalMillis
     }
 
     private fun parse(value: String): LocalTime {
