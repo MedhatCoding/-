@@ -21,6 +21,9 @@ import androidx.media3.session.MediaSessionService
 class Media3PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
+    private data class PlaybackRequest(val uri: Uri, val title: String, val count: Int, val volume: Int)
+    private val playbackQueue = java.util.ArrayDeque<PlaybackRequest>()
+    private var currentRequest: PlaybackRequest? = null
     private var remainingPlays = 1
     private var currentUri: Uri? = null
     private var currentTitle: String = "ذِكري"
@@ -40,9 +43,7 @@ class Media3PlaybackService : MediaSessionService() {
             addListener(object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     testLastPlaybackError = error.message ?: error.errorCodeName
-                    updateForegroundNotification("تعذر تشغيل التسجيل")
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    startNextQueuedRequestOrFinish()
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -52,18 +53,11 @@ class Media3PlaybackService : MediaSessionService() {
                     if (playbackState != Player.STATE_ENDED) return
                     remainingPlays--
                     testPlayCompletedCount++
-                    val uri = currentUri
-                    if (remainingPlays > 0 && uri != null) {
-                        setMediaItem(MediaItem.fromUri(uri))
-                        prepare()
-                        play()
-                        testPlayStartedCount++
-                        updateForegroundNotification("جارٍ تشغيل التسجيل")
+                    val request = currentRequest
+                    if (remainingPlays > 0 && request != null) {
+                        loadRequest(request)
                     } else {
-                        stop()
-                        clearMediaItems()
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        startNextQueuedRequestOrFinish()
                     }
                 }
 
@@ -90,6 +84,9 @@ class Media3PlaybackService : MediaSessionService() {
         val serviceResult = super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP, "stop" -> {
+                playbackQueue.clear()
+                currentRequest = null
+                currentUri = null
                 player.stop()
                 player.clearMediaItems()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -109,16 +106,43 @@ class Media3PlaybackService : MediaSessionService() {
         }
 
         val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return serviceResult
-        currentUri = Uri.parse(rawUri)
-        currentTitle = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري"
-        remainingPlays = intent.getIntExtra(EXTRA_COUNT, 1).coerceAtLeast(1)
-        player.volume = intent.getIntExtra(EXTRA_VOLUME, 80).coerceIn(0, 100) / 100f
+        val request = PlaybackRequest(
+            uri = Uri.parse(rawUri),
+            title = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري",
+            count = intent.getIntExtra(EXTRA_COUNT, 1).coerceAtLeast(1),
+            volume = intent.getIntExtra(EXTRA_VOLUME, 80).coerceIn(0, 100)
+        )
+        // A second reminder must never replace an already playing long recording.
+        // Queue it and start it only after the current recording and its repeats finish.
+        if (currentRequest != null) {
+            playbackQueue.addLast(request)
+            testQueuedRequestCount = playbackQueue.size
+            updateForegroundNotification("يوجد تذكير آخر في الانتظار")
+        } else {
+            beginRequest(request)
+        }
+        return serviceResult
+    }
+
+    private fun beginRequest(request: PlaybackRequest) {
+        currentRequest = request
+        currentTitle = request.title
+        currentUri = request.uri
+        remainingPlays = request.count
+        loadRequest(request)
+    }
+
+    private fun loadRequest(request: PlaybackRequest) {
+        currentRequest = request
+        currentTitle = request.title
+        currentUri = request.uri
+        player.volume = request.volume / 100f
         player.setMediaItem(
             MediaItem.Builder()
-                .setUri(currentUri!!)
+                .setUri(request.uri)
                 .setMediaMetadata(
                     androidx.media3.common.MediaMetadata.Builder()
-                        .setTitle(currentTitle)
+                        .setTitle(request.title)
                         .build()
                 )
                 .build()
@@ -126,8 +150,24 @@ class Media3PlaybackService : MediaSessionService() {
         player.prepare()
         player.play()
         testPlayStartedCount++
+        testCurrentTitle = currentTitle
         updateForegroundNotification("جارٍ تشغيل التسجيل")
-        return serviceResult
+    }
+
+    private fun startNextQueuedRequestOrFinish() {
+        if (playbackQueue.isNotEmpty()) {
+            val next = playbackQueue.removeFirst()
+            testQueuedRequestCount = playbackQueue.size
+            beginRequest(next)
+        } else {
+            currentRequest = null
+            currentUri = null
+            player.stop()
+            player.clearMediaItems()
+            testIsPlaying = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     private fun createNotificationChannel() {
@@ -190,6 +230,8 @@ class Media3PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         mediaSession?.release()
+        playbackQueue.clear()
+        currentRequest = null
         player.release()
         mediaSession = null
         super.onDestroy()
@@ -219,6 +261,8 @@ class Media3PlaybackService : MediaSessionService() {
             testLastPlaybackError = null
             testCurrentDurationMs = C.TIME_UNSET
             testIsPlaying = false
+            testQueuedRequestCount = 0
+            testCurrentTitle = ""
         }
 
         fun start(context: Context, audio: String, title: String, count: Int, volume: Int) {
