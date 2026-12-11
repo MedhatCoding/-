@@ -46,6 +46,9 @@ private fun readReminders(c:Context):List<Reminder> {
     }.getOrNull() }
 }
 private fun saveReminders(c:Context,list:List<Reminder>) {
+    val previousIds=readReminders(c).map { it.id }.toSet()
+    val currentIds=list.map { it.id }.toSet()
+    (previousIds-currentIds).forEach { ReminderScheduler.cancel(c,it) }
     val a=JSONArray()
     list.forEach { r -> a.put(JSONObject().put("id",r.id).put("text",r.text).put("audio",r.audio).put("audioName",r.audioName)
         .put("startTime",r.startTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled).put("mode",r.mode)) }
@@ -65,6 +68,16 @@ private object ReminderScheduler {
         val at=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,hour);set(Calendar.MINUTE,minute);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=now.timeInMillis)add(Calendar.DAY_OF_YEAR,1) }
         schedule(c,request,Intent(c,ReminderReceiver::class.java).setAction(action),at.timeInMillis)
     }
+    fun cancel(c:Context,id:Int) {
+        val pi=PendingIntent.getBroadcast(c,id,reminderIntent(c,id),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        c.getSystemService(AlarmManager::class.java).cancel(pi)
+        prefs(c).edit().remove("interval_anchor_$id").remove("interval_start_$id")
+            .remove("interval_zone_$id").remove("interval_mode_$id").apply()
+    }
+    private fun clearIntervalAnchor(c:Context,id:Int) {
+        prefs(c).edit().remove("interval_anchor_$id").remove("interval_start_$id")
+            .remove("interval_zone_$id").remove("interval_mode_$id").apply()
+    }
     private fun schedule(c:Context,request:Int,intent:Intent,at:Long) {
         val pi=PendingIntent.getBroadcast(c,request,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am=c.getSystemService(AlarmManager::class.java)
@@ -82,40 +95,65 @@ private object ReminderScheduler {
         parseTime(prefs(c).getString("morning","07:00")?:"07:00")?.let { daily(c,9001,"morning",it.first,it.second) }
         parseTime(prefs(c).getString("sleep","23:00")?:"23:00")?.let { daily(c,9002,"sleep",it.first,it.second) }
     }
+    private fun intervalNext(c:Context,r:Reminder,now:Long):Long {
+        val settings=prefs(c)
+        val zone=java.time.ZoneId.systemDefault()
+        val anchorKey="interval_anchor_${r.id}"
+        val startKey="interval_start_${r.id}"
+        val zoneKey="interval_zone_${r.id}"
+        val modeKey="interval_mode_${r.id}"
+        val storedAnchor=settings.getLong(anchorKey,0L)
+        val valid=storedAnchor>0L &&
+            settings.getString(startKey,null)==r.startTime &&
+            settings.getString(zoneKey,null)==zone.id &&
+            settings.getString(modeKey,null)==r.mode
+        val anchor=if(valid) storedAnchor else {
+            ReminderTimeCalculator.anchorForToday(now,r.startTime,zone).also {
+                settings.edit().putLong(anchorKey,it).putString(startKey,r.startTime)
+                    .putString(zoneKey,zone.id).putString(modeKey,r.mode).apply()
+            }
+        }
+        return ReminderTimeCalculator.nextInterval(now,anchor,r.intervalMinutes.coerceAtLeast(1))
+    }
     fun reschedule(c:Context,list:List<Reminder>) {
         val am=c.getSystemService(AlarmManager::class.java)
         list.forEach { r ->
             val pi=PendingIntent.getBroadcast(c,r.id,reminderIntent(c,r.id),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             am.cancel(pi)
             if(prefs(c).getBoolean("active",true) && r.enabled && r.audio.isNotBlank()) {
-                val t=parseTime(r.startTime)?:return@forEach
-                val now=Calendar.getInstance()
-                val first=Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,t.first);set(Calendar.MINUTE,t.second);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);if(timeInMillis<=now.timeInMillis)add(Calendar.DAY_OF_YEAR,1) }
-                schedule(c,r.id,reminderIntent(c,r.id),first.timeInMillis)
+                val now=System.currentTimeMillis()
+                val nextAt = if (r.mode == "daily") {
+                    clearIntervalAnchor(c,r.id)
+                    ReminderTimeCalculator.nextDaily(now,r.startTime,java.time.ZoneId.systemDefault())
+                } else {
+                    intervalNext(c,r,now)
+                }
+                schedule(c,r.id,reminderIntent(c,r.id),nextAt)
             }
         }
     }
     fun scheduleNext(c:Context,r:Reminder) {
         if(!prefs(c).getBoolean("active",true)||!r.enabled)return
-        val cal=Calendar.getInstance()
-        if(r.mode=="daily") {
-            val t=parseTime(r.startTime)?:return
-            cal.set(Calendar.HOUR_OF_DAY,t.first);cal.set(Calendar.MINUTE,t.second);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0)
-            if(cal.timeInMillis<=System.currentTimeMillis())cal.add(Calendar.DAY_OF_YEAR,1)
-        } else cal.add(Calendar.MINUTE,r.intervalMinutes.coerceAtLeast(1))
-        schedule(c,r.id,reminderIntent(c,r.id),cal.timeInMillis)
+        val now=System.currentTimeMillis()
+        val nextAt = if (r.mode == "daily") {
+            clearIntervalAnchor(c,r.id)
+            ReminderTimeCalculator.nextDaily(now,r.startTime,java.time.ZoneId.systemDefault())
+        } else {
+            intervalNext(c,r,now)
+        }
+        schedule(c,r.id,reminderIntent(c,r.id),nextAt)
     }
 }
 class ReminderReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         when(intent.action) {
             "morning" -> { prefs(context).edit().putBoolean("active",true).apply();ReminderScheduler.reschedule(context,readReminders(context));ReminderScheduler.powerTimes(context) }
-            "sleep" -> { prefs(context).edit().putBoolean("active",false).apply();ReminderScheduler.reschedule(context,readReminders(context));context.stopService(Intent(context,AudioService::class.java));ReminderScheduler.powerTimes(context) }
+            "sleep" -> { prefs(context).edit().putBoolean("active",false).apply();ReminderScheduler.reschedule(context,readReminders(context));context.stopService(Intent(context,Media3PlaybackService::class.java));ReminderScheduler.powerTimes(context) }
             "reminder" -> {
                 if(!prefs(context).getBoolean("active",true))return
                 val id=intent.getIntExtra("reminderId",-1)
                 val r=readReminders(context).firstOrNull { it.id==id && it.enabled }?:return
-                if(r.audio.isNotBlank())AudioService.start(context,r.audio,r.text,r.count);ReminderScheduler.scheduleNext(context,r)
+                if(r.audio.isNotBlank())Media3PlaybackService.start(context,r.audio,r.text,r.count,prefs(context).getInt("playback_volume",80));ReminderScheduler.scheduleNext(context,r)
             }
         }
     }
@@ -125,7 +163,7 @@ class BootReceiver:BroadcastReceiver() {
 }
 class AudioActionReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
-        val i=Intent(context,AudioService::class.java).setAction(intent.action)
+        val i=Intent(context,Media3PlaybackService::class.java).setAction(intent.action)
         if(Build.VERSION.SDK_INT>=26)context.startForegroundService(i) else context.startService(i)
     }
 }
@@ -262,8 +300,6 @@ class MainActivity:ComponentActivity() {
         }
         val notificationPermissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> permissionRefresh++; message=if(granted) "تم السماح بالإشعارات" else "الإشعارات ما زالت غير مسموحة" }
         val notificationsEnabled = remember(permissionRefresh) { getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
-        val overlayAllowed = remember(permissionRefresh) { Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@MainActivity) }
-        val overlayPermissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefresh++ }
         val exactAlarmsEnabled = remember(permissionRefresh) { Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
         val batteryExempt = remember(permissionRefresh) { Build.VERSION.SDK_INT < 23 || getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName) }
         val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
@@ -317,13 +353,6 @@ class MainActivity:ComponentActivity() {
                     },modifier=Modifier.fillMaxWidth()){Text("تفعيل المنبهات الدقيقة")}
                 }
             }
-            Text("الظهور فوق التطبيقات الأخرى: ${if(overlayAllowed) "مسموح" else "غير مسموح"}",color=if(overlayAllowed) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
-            Button(onClick={
-                if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this@MainActivity)) {
-                    val i=Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).setData(Uri.parse("package:"+packageName))
-                    runCatching { overlayPermissionLauncher.launch(i) }.onFailure { message="تعذر فتح إعداد الظهور فوق التطبيقات" }
-                } else { permissionRefresh++; message="إذن الظهور فوق التطبيقات الأخرى مفعّل بالفعل" }
-            },modifier=Modifier.fillMaxWidth()){Text(if(overlayAllowed) "إعداد الظهور فوق التطبيقات" else "السماح بالظهور فوق التطبيقات الأخرى")}
             Button(onClick={
                 val pm=getSystemService(PowerManager::class.java)
                 if(Build.VERSION.SDK_INT>=23 && !pm.isIgnoringBatteryOptimizations(packageName)) {
@@ -388,7 +417,7 @@ class MainActivity:ComponentActivity() {
                             Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "بداية ${r.startTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
                             Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick={AudioService.start(this@MainActivity,r.audio,r.text,r.count);message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
+                                TextButton(onClick={Media3PlaybackService.start(this@MainActivity,r.audio,r.text,r.count,prefs(this@MainActivity).getInt("playback_volume",80));message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
                             }
