@@ -24,6 +24,19 @@ internal object ReminderTimeCalculator {
         return candidate.toInstant().toEpochMilli()
     }
 
+    /** Whether the app is currently inside its configured daily operating window. */
+    fun isWithinDailyWindow(nowMillis: Long, startTime: String, endTime: String, zone: ZoneId): Boolean {
+        val start = parse(startTime)
+        val end = parse(endTime)
+        if (start == end) return true
+        val current = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zone).toLocalTime()
+        return if (end.isAfter(start)) {
+            !current.isBefore(start) && current.isBefore(end)
+        } else {
+            !current.isBefore(start) || current.isBefore(end)
+        }
+    }
+
     /**
      * Returns the next interval occurrence inside a daily active window.
      * The window may cross midnight (for example 22:00 -> 06:00).
