@@ -269,7 +269,7 @@ class MainActivity:ComponentActivity() {
         val parsed=parseTime(value)?: (8 to 0)
         OutlinedButton(onClick={ TimePickerDialog(context,{_,hour,minute->onValue(String.format("%02d:%02d",hour,minute))},parsed.first,parsed.second,true).show() },modifier=Modifier.fillMaxWidth()) { Text("$label: $value") }
     }
-    @Composable private fun DayTimeline(reminders:List<Reminder>,onEdit:(Reminder)->Unit) {
+    @Composable private fun DayTimeline(reminders:List<Reminder>,morning:String,sleep:String,onEdit:(Reminder)->Unit) {
         val date=remember { LocalDate.now() }
         val width=1000.dp
         val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
@@ -280,7 +280,7 @@ class MainActivity:ComponentActivity() {
         }.flatten()
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text("جدول اليوم – 24 ساعة",color=Color(0xFFD5B36A),fontSize=18.sp)
-            Text("كل نقطة تمثل موعد تشغيل. الألوان تميز التذكيرات، والنقاط المتقاربة تكشف التداخل.",color=Color.White,fontSize=12.sp)
+            Text("نشاط التطبيق العام: من $morning إلى $sleep. كل نقطة تمثل موعد تشغيل؛ الألوان تميز التذكيرات والنقاط المتقاربة تكشف التداخل.",color=Color.White,fontSize=12.sp)
             Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(108.dp)) {
                 Box(Modifier.width(width).height(108.dp)) {
                     Canvas(Modifier.fillMaxSize()) {
@@ -358,7 +358,7 @@ class MainActivity:ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
             Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
             Text("كل تذكير يشغّل التسجيل الصوتي الذي تختاره له",color=Color.White)
-            DayTimeline(reminders) { r ->
+            DayTimeline(reminders,morning,sleep) { r ->
                 editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
                 startTime=r.startTime;endTime=r.endTime;mode=r.mode
                 interval=r.intervalMinutes.toString();count=r.count.toString()
