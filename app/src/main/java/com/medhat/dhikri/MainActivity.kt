@@ -70,6 +70,33 @@ private fun parseTime(v:String):Pair<Int,Int>? {
 }
 private fun reminderIntent(c:Context,id:Int)=Intent(c,ReminderReceiver::class.java).setAction("reminder").putExtra("reminderId",id)
 
+private fun reminderMinutesForToday(c:Context,r:Reminder):List<Int> {
+    val startOfDay=Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+    }
+    val dayStart=startOfDay.timeInMillis
+    val dayEnd=(startOfDay.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR,1) }.timeInMillis
+    val parsed=parseTime(r.startTime) ?: return emptyList()
+    if(r.mode=="daily") return listOf(parsed.first*60+parsed.second)
+    val intervalMillis=r.intervalMinutes.coerceAtLeast(1).toLong()*60_000L
+    val stored=prefs(c).getLong("interval_anchor_${r.id}",0L)
+    val anchor=if(stored>0L) stored else (startOfDay.clone() as Calendar).apply {
+        set(Calendar.HOUR_OF_DAY,parsed.first);set(Calendar.MINUTE,parsed.second)
+    }.timeInMillis
+    var tick=anchor
+    if(tick<dayStart) {
+        val elapsed=dayStart-tick
+        tick += ((elapsed+intervalMillis-1L)/intervalMillis)*intervalMillis
+    }
+    val result=mutableListOf<Int>()
+    while(tick<dayEnd) {
+        val point=Calendar.getInstance().apply { timeInMillis=tick }
+        result += point.get(Calendar.HOUR_OF_DAY)*60+point.get(Calendar.MINUTE)
+        tick += intervalMillis
+    }
+    return result
+}
+
 private object ReminderScheduler {
     fun daily(c:Context,request:Int,action:String,hour:Int,minute:Int) {
         val now=Calendar.getInstance()
@@ -306,7 +333,8 @@ class MainActivity:ComponentActivity() {
                 Text("خريطة اليوم — 24 ساعة",color=Color(0xFFD5B36A),fontSize=20.sp)
                 Text("اسحب أفقيًا لمشاهدة اليوم كاملًا. كل نقطة تمثل موعد تشغيل، والنقاط المتقاربة تكشف التداخل.",color=Color.White,fontSize=13.sp)
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text("● مواعيد التذكير",color=Color(0xFFD5B36A),fontSize=12.sp)
+                    Text("● مواعيد التذكير",color=Color(0xFFFFD166),fontSize=12.sp)
+                    Text("● رمادي: متوقف/وقت النوم",color=Color.LightGray,fontSize=12.sp)
                     Text("│ الوقت الحالي",color=Color(0xFF80CBC4),fontSize=12.sp)
                     Text("│ الاستيقاظ",color=Color(0xFF9BC6A4),fontSize=12.sp)
                     Text("│ النوم",color=Color(0xFFFF8A80),fontSize=12.sp)
@@ -323,9 +351,11 @@ class MainActivity:ComponentActivity() {
                     reminders.forEach { reminder ->
                         Column(Modifier.width(fullWidth).padding(top=5.dp,bottom=7.dp)) {
                             Text(reminder.text,color=Color.White,fontSize=13.sp)
-                            val start=parseTime(reminder.startTime)
                             val wake=parseTime(morning)
                             val bedtime=parseTime(sleep)
+                            val occurrences=reminderMinutesForToday(this@MainActivity,reminder)
+                            val wakeMinute=wake?.let { it.first*60+it.second } ?: 7*60
+                            val sleepMinute=bedtime?.let { it.first*60+it.second } ?: 23*60
                             Canvas(Modifier.width(fullWidth).height(30.dp)) {
                                 val centerY=size.height/2f
                                 drawLine(Color(0xFF25483C),Offset(0f,centerY),Offset(size.width,centerY),strokeWidth=8.dp.toPx())
@@ -333,14 +363,10 @@ class MainActivity:ComponentActivity() {
                                     val x=size.width*hour/24f
                                     drawLine(Color(0xFF547064),Offset(x,0f),Offset(x,size.height),strokeWidth=1.dp.toPx())
                                 }
-                                if(start!=null) {
-                                    val first=start.first*60+start.second
-                                    val step=if(reminder.mode=="daily") 1440 else reminder.intervalMinutes.coerceAtLeast(1)
-                                    var minute=first
-                                    while(minute<1440) {
-                                        drawCircle(Color(0xFFFFD166),radius=5.dp.toPx(),center=Offset(size.width*minute/1440f,centerY))
-                                        minute+=step
-                                    }
+                                occurrences.forEach { minute ->
+                                    val inActiveWindow=ReminderTimeCalculator.isWithinActiveWindow(minute,wakeMinute,sleepMinute)
+                                    val markerColor=if(reminder.enabled && inActiveWindow) Color(0xFFFFD166) else Color(0xFF81918A)
+                                    drawCircle(markerColor,radius=5.dp.toPx(),center=Offset(size.width*minute/1440f,centerY))
                                 }
                                 fun mark(time:Pair<Int,Int>?,color:Color) {
                                     if(time!=null) {
@@ -353,6 +379,7 @@ class MainActivity:ComponentActivity() {
                                 mark(bedtime,Color(0xFFFF8A80))
                                 val nowX=size.width*currentMinute/1440f
                                 drawLine(Color(0xFF80CBC4),Offset(nowX,0f),Offset(nowX,size.height),strokeWidth=2.dp.toPx())
+                            }
                             }
                         }
                     }
