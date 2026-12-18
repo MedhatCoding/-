@@ -40,7 +40,7 @@ internal object ReminderTimeCalculator {
     /**
      * Returns the next interval occurrence inside a daily active window.
      * The window may cross midnight (for example 22:00 -> 06:00).
-     * The end is inclusive; equal start/end means a full 24-hour window.
+     * The end is exclusive (the stop time itself never fires); equal start/end means a full 24-hour window.
      */
     fun nextIntervalInWindow(
         nowMillis: Long,
@@ -64,7 +64,7 @@ internal object ReminderTimeCalculator {
             val endDate = if (end.isAfter(start)) date else date.plusDays(1)
             val windowEnd = endDate.atTime(end)
             var occurrence = windowStart
-            while (!occurrence.isAfter(windowEnd)) {
+            while (occurrence.isBefore(windowEnd)) {
                 val instant = occurrence.atZone(zone).toInstant()
                 val millis = instant.toEpochMilli()
                 if (millis > nowMillis) candidates += millis
