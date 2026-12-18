@@ -93,7 +93,7 @@ internal object ReminderTimeCalculator {
             val endDate = if (end.isAfter(start)) windowDate else windowDate.plusDays(1)
             val windowEnd = endDate.atTime(end)
             var occurrence = windowStart
-            while (!occurrence.isAfter(windowEnd)) {
+            while (occurrence.isBefore(windowEnd)) {
                 if (occurrence.toLocalDate() == date) result += occurrence.toLocalTime()
                 occurrence = occurrence.plusMinutes(intervalMinutes.toLong())
             }
