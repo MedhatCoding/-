@@ -102,6 +102,14 @@ private object ReminderScheduler {
         parseTime(prefs(c).getString("morning","07:00")?:"07:00")?.let { daily(c,9001,"morning",it.first,it.second) }
         parseTime(prefs(c).getString("sleep","23:00")?:"23:00")?.let { daily(c,9002,"sleep",it.first,it.second) }
     }
+    fun syncActiveWindow(c:Context) {
+        val start=prefs(c).getString("morning","07:00")?:"07:00"
+        val end=prefs(c).getString("sleep","23:00")?:"23:00"
+        val active=runCatching {
+            ReminderTimeCalculator.isWithinDailyWindow(System.currentTimeMillis(),start,end,java.time.ZoneId.systemDefault())
+        }.getOrDefault(true)
+        prefs(c).edit().putBoolean("active",active).apply()
+    }
     private fun intervalNext(c:Context,r:Reminder,now:Long):Long {
         return ReminderTimeCalculator.nextIntervalInWindow(
             now,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault()
@@ -151,7 +159,7 @@ class ReminderReceiver:BroadcastReceiver() {
     }
 }
 class BootReceiver:BroadcastReceiver() {
-    override fun onReceive(context:Context,intent:Intent) { ReminderScheduler.powerTimes(context);ReminderScheduler.reschedule(context,readReminders(context)) }
+    override fun onReceive(context:Context,intent:Intent) { ReminderScheduler.syncActiveWindow(context);ReminderScheduler.powerTimes(context);ReminderScheduler.reschedule(context,readReminders(context)) }
 }
 class AudioActionReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
@@ -259,7 +267,7 @@ class AudioService:Service() {
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        ReminderScheduler.powerTimes(this);ReminderScheduler.reschedule(this,readReminders(this))
+        ReminderScheduler.syncActiveWindow(this);ReminderScheduler.powerTimes(this);ReminderScheduler.reschedule(this,readReminders(this))
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),77)
         setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFD5B36A),background=Color(0xFF0D211B),surface=Color(0xFF17352B))) { AppScreen() } }
@@ -453,7 +461,8 @@ class MainActivity:ComponentActivity() {
                             Button(onClick={
                                 val m=parseTime(morning);val s=parseTime(sleep)
                                 if(m==null||s==null)message="اكتب الوقت بصيغة HH:mm"
-                                else {prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply();ReminderScheduler.powerTimes(this@MainActivity);message="تم حفظ مواعيد النوم والاستيقاظ"}
+                                else if(m==s)message="وقت بداية النشاط ووقت النوم لازم يكونوا مختلفين"
+                                else {prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply();ReminderScheduler.syncActiveWindow(this@MainActivity);ReminderScheduler.powerTimes(this@MainActivity);ReminderScheduler.reschedule(this@MainActivity,readReminders(this@MainActivity));message="تم حفظ مواعيد النوم والاستيقاظ وتحديث جدول التذكيرات"}
                             },modifier=Modifier.fillMaxWidth()){Text("حفظ مواعيد النوم")}
                         }
                     }
