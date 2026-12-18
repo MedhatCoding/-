@@ -103,24 +103,9 @@ private object ReminderScheduler {
         parseTime(prefs(c).getString("sleep","23:00")?:"23:00")?.let { daily(c,9002,"sleep",it.first,it.second) }
     }
     private fun intervalNext(c:Context,r:Reminder,now:Long):Long {
-        val settings=prefs(c)
-        val zone=java.time.ZoneId.systemDefault()
-        val anchorKey="interval_anchor_${r.id}"
-        val startKey="interval_start_${r.id}"
-        val zoneKey="interval_zone_${r.id}"
-        val modeKey="interval_mode_${r.id}"
-        val storedAnchor=settings.getLong(anchorKey,0L)
-        val valid=storedAnchor>0L &&
-            settings.getString(startKey,null)==r.startTime &&
-            settings.getString(zoneKey,null)==zone.id &&
-            settings.getString(modeKey,null)==r.mode
-        val anchor=if(valid) storedAnchor else {
-            ReminderTimeCalculator.anchorForToday(now,r.startTime,zone).also {
-                settings.edit().putLong(anchorKey,it).putString(startKey,r.startTime)
-                    .putString(zoneKey,zone.id).putString(modeKey,r.mode).apply()
-            }
-        }
-        return ReminderTimeCalculator.nextIntervalInWindow(now,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),zone)
+        return ReminderTimeCalculator.nextIntervalInWindow(
+            now,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault()
+        )
     }
     fun reschedule(c:Context,list:List<Reminder>) {
         val am=c.getSystemService(AlarmManager::class.java)
