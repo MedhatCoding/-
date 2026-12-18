@@ -86,7 +86,7 @@ class Media3PlaybackService : MediaSessionService() {
                 .setIconResId(android.R.drawable.ic_menu_close_clear_cancel)
                 .setSessionCommand(stopCommand)
                 .setDisplayName("إيقاف")
-                .setSlots(intArrayOf(CommandButton.SLOT_OVERFLOW))
+                .setSlots(intArrayOf(CommandButton.SLOT_FORWARD, CommandButton.SLOT_OVERFLOW))
                 .build()
         )
         mediaSession = MediaSession.Builder(this, player)
@@ -257,6 +257,9 @@ class Media3PlaybackService : MediaSessionService() {
             .setContentTitle(currentTitle)
             .setContentText(status)
             .setOngoing(true)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(
                 android.R.drawable.ic_media_pause, "إيقاف مؤقت",
                 actionPendingIntent(ACTION_PAUSE, 42)
