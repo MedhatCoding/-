@@ -97,6 +97,16 @@ private object ReminderScheduler {
             }
         }
     }
+    fun syncActiveWindow(c:Context) {
+        val morning=parseTime(prefs(c).getString("morning","07:00")?:"07:00") ?: (7 to 0)
+        val sleep=parseTime(prefs(c).getString("sleep","23:00")?:"23:00") ?: (23 to 0)
+        val now=Calendar.getInstance()
+        val minute=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
+        val morningMinute=morning.first*60+morning.second
+        val sleepMinute=sleep.first*60+sleep.second
+        val active=ReminderTimeCalculator.isWithinActiveWindow(minute,morningMinute,sleepMinute)
+        prefs(c).edit().putBoolean("active",active).apply()
+    }
     fun powerTimes(c:Context) {
         parseTime(prefs(c).getString("morning","07:00")?:"07:00")?.let { daily(c,9001,"morning",it.first,it.second) }
         parseTime(prefs(c).getString("sleep","23:00")?:"23:00")?.let { daily(c,9002,"sleep",it.first,it.second) }
@@ -165,7 +175,7 @@ class ReminderReceiver:BroadcastReceiver() {
     }
 }
 class BootReceiver:BroadcastReceiver() {
-    override fun onReceive(context:Context,intent:Intent) { ReminderScheduler.powerTimes(context);ReminderScheduler.reschedule(context,readReminders(context)) }
+    override fun onReceive(context:Context,intent:Intent) { ReminderScheduler.syncActiveWindow(context);ReminderScheduler.powerTimes(context);ReminderScheduler.reschedule(context,readReminders(context)) }
 }
 class AudioActionReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
@@ -273,7 +283,7 @@ class AudioService:Service() {
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        ReminderScheduler.powerTimes(this);ReminderScheduler.reschedule(this,readReminders(this))
+        ReminderScheduler.syncActiveWindow(this);ReminderScheduler.powerTimes(this);ReminderScheduler.reschedule(this,readReminders(this))
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),77)
         setContent { MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFD5B36A),background=Color(0xFF0D211B),surface=Color(0xFF17352B))) { AppScreen() } }
