@@ -114,13 +114,16 @@ class ReminderPlaybackInstrumentedTest {
         Media3PlaybackService.resetTestState()
         val shortFile = File(context.cacheDir, "ci-short-repeat.wav")
         writeToneWavMillis(shortFile, durationMillis = 120)
-        Media3PlaybackService.start(
-            context,
-            Uri.fromFile(shortFile).toString(),
-            "اختبار تكرار سبعين مرة",
-            70,
-            80
-        )
+        val preferences=context.getSharedPreferences("dhikri_settings",Context.MODE_PRIVATE)
+        val saved=JSONArray(preferences.getString("reminders","[]"))
+        saved.getJSONObject(0)
+            .put("audio",Uri.fromFile(shortFile).toString())
+            .put("count",70)
+        preferences.edit().putString("reminders",saved.toString()).commit()
+        val alarmIntent=Intent(context,ReminderReceiver::class.java)
+            .setAction("reminder")
+            .putExtra("reminderId",TEST_REMINDER_ID)
+        ReminderReceiver().onReceive(context,alarmIntent)
         val deadline = System.currentTimeMillis() + 45_000
         while (System.currentTimeMillis() < deadline &&
             Media3PlaybackService.testPlayCompletedCount < 70 &&
@@ -181,6 +184,10 @@ class ReminderPlaybackInstrumentedTest {
         assertTrue("Playback notification missing", notification != null)
         val actions = notification!!.actions
         assertTrue("Expected three notification actions", actions != null && actions.size == 3)
+        assertTrue(
+            "Pause, resume, and stop labels must be present",
+            actions!!.map { it.title.toString() } == listOf("إيقاف مؤقت","استئناف","إيقاف")
+        )
 
         // Send the actual PendingIntent attached to each notification action.
         actions!![0].actionIntent.send()
