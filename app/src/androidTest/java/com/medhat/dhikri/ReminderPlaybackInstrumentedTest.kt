@@ -110,6 +110,52 @@ class ReminderPlaybackInstrumentedTest {
     }
 
     @Test
+    fun playbackRepeatsSeventyTimesConsecutivelyWithoutDroppingRepetitions() {
+        Media3PlaybackService.resetTestState()
+        Media3PlaybackService.start(
+            context,
+            Uri.fromFile(audioFile).toString(),
+            "اختبار تكرار سبعين مرة",
+            70,
+            80
+        )
+        val deadline = System.currentTimeMillis() + 95_000
+        while (System.currentTimeMillis() < deadline &&
+            Media3PlaybackService.testPlayCompletedCount < 70 &&
+            Media3PlaybackService.testLastPlaybackError == null
+        ) {
+            Thread.sleep(200)
+        }
+        assertTrue(
+            "Expected 70 completed consecutive plays; started=${Media3PlaybackService.testPlayStartedCount}, " +
+                "completed=${Media3PlaybackService.testPlayCompletedCount}, error=${Media3PlaybackService.testLastPlaybackError}",
+            Media3PlaybackService.testPlayStartedCount == 70 &&
+                Media3PlaybackService.testPlayCompletedCount == 70 &&
+                Media3PlaybackService.testLastPlaybackError == null
+        )
+    }
+
+    @Test
+    fun activeWindowCorrectlyHandlesNormalAndOvernightSleepSchedules() {
+        fun active(time: Int, morning: Int, sleep: Int) =
+            ReminderTimeCalculator.isWithinActiveWindow(time, morning, sleep)
+
+        // 07:00–23:00
+        assertTrue(!active(6 * 60 + 59, 7 * 60, 23 * 60))
+        assertTrue(active(7 * 60, 7 * 60, 23 * 60))
+        assertTrue(active(22 * 60 + 59, 7 * 60, 23 * 60))
+        assertTrue(!active(23 * 60, 7 * 60, 23 * 60))
+
+        // Overnight window: 20:00–06:00
+        assertTrue(!active(19 * 60 + 59, 20 * 60, 6 * 60))
+        assertTrue(active(20 * 60, 20 * 60, 6 * 60))
+        assertTrue(active(23 * 60 + 59, 20 * 60, 6 * 60))
+        assertTrue(active(0, 20 * 60, 6 * 60))
+        assertTrue(active(5 * 60 + 59, 20 * 60, 6 * 60))
+        assertTrue(!active(6 * 60, 20 * 60, 6 * 60))
+    }
+
+    @Test
     fun notificationPauseResumeAndStopActionsControlActualPlayback() {
         Media3PlaybackService.resetTestState()
         Media3PlaybackService.start(
