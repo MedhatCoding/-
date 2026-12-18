@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
@@ -15,9 +16,16 @@ import androidx.media3.common.Player
 import androidx.media3.common.AudioAttributes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
+import androidx.media3.session.CommandButton
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import androidx.media3.common.util.UnstableApi
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import androidx.media3.session.MediaSessionService
 
 /** Media3 playback engine with an immediate foreground notification and transport actions. */
+@OptIn(UnstableApi::class)
 class Media3PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
@@ -67,7 +75,59 @@ class Media3PlaybackService : MediaSessionService() {
                 }
             })
         }
-        mediaSession = MediaSession.Builder(this, player).build()
+        val stopCommand = SessionCommand(ACTION_SESSION_STOP, Bundle.EMPTY)
+        val playbackButtons = listOf(
+            CommandButton.Builder(CommandButton.ICON_PAUSE)
+                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
+                .setDisplayName("إيقاف مؤقت / استئناف")
+                .setSlots(intArrayOf(CommandButton.SLOT_CENTRAL))
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setIconResId(android.R.drawable.ic_menu_close_clear_cancel)
+                .setSessionCommand(stopCommand)
+                .setDisplayName("إيقاف")
+                .setSlots(intArrayOf(CommandButton.SLOT_OVERFLOW))
+                .build()
+        )
+        mediaSession = MediaSession.Builder(this, player)
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo
+                ): MediaSession.ConnectionResult {
+                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                        .buildUpon()
+                        .add(stopCommand)
+                        .build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                        .setAvailableSessionCommands(commands)
+                        .setMediaButtonPreferences(playbackButtons)
+                        .build()
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: Bundle
+                ): ListenableFuture<SessionResult> {
+                    if (customCommand.customAction == ACTION_SESSION_STOP) {
+                        playbackQueue.clear()
+                        testQueuedRequestCount = 0
+                        currentRequest = null
+                        currentUri = null
+                        player.stop()
+                        player.clearMediaItems()
+                        testIsPlaying = false
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+            })
+            .setMediaButtonPreferences(playbackButtons)
+            .build()
+        testMediaButtonPreferenceCount = mediaSession?.mediaButtonPreferences?.size ?: 0
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -257,6 +317,8 @@ class Media3PlaybackService : MediaSessionService() {
             private set
         @Volatile var testCurrentTitle: String = ""
             private set
+        @Volatile var testMediaButtonPreferenceCount: Int = 0
+            private set
 
         fun resetTestState() {
             testPlayStartedCount = 0
@@ -267,6 +329,7 @@ class Media3PlaybackService : MediaSessionService() {
             testIsPlaying = false
             testQueuedRequestCount = 0
             testCurrentTitle = ""
+            testMediaButtonPreferenceCount = 0
         }
 
         fun start(context: Context, audio: String, title: String, count: Int, volume: Int) {
@@ -279,6 +342,7 @@ class Media3PlaybackService : MediaSessionService() {
             else context.startService(intent)
         }
 
+        const val ACTION_SESSION_STOP = "com.medhat.dhikri.SESSION_STOP"
         const val ACTION_PAUSE = "com.medhat.dhikri.MEDIA_PAUSE"
         const val ACTION_RESUME = "com.medhat.dhikri.MEDIA_RESUME"
         const val ACTION_STOP = "com.medhat.dhikri.MEDIA_STOP"
