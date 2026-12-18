@@ -156,6 +156,19 @@ class ReminderPlaybackInstrumentedTest {
     }
 
 
+
+    @Test
+    fun appOperatingWindowCorrectlyStartsStopsAndSupportsOvernightHours() {
+        val zone = ZoneId.of("UTC")
+        fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
+        assertTrue(ReminderTimeCalculator.isWithinDailyWindow(millis("2026-12-10T07:00:00"), "07:00", "23:00", zone))
+        assertTrue(ReminderTimeCalculator.isWithinDailyWindow(millis("2026-12-10T22:59:59"), "07:00", "23:00", zone))
+        assertTrue(!ReminderTimeCalculator.isWithinDailyWindow(millis("2026-12-10T23:00:00"), "07:00", "23:00", zone))
+        assertTrue(!ReminderTimeCalculator.isWithinDailyWindow(millis("2026-12-10T06:59:59"), "07:00", "23:00", zone))
+        assertTrue(ReminderTimeCalculator.isWithinDailyWindow(millis("2026-12-10T23:30:00"), "22:00", "06:00", zone))
+        assertTrue(ReminderTimeCalculator.isWithinDailyWindow(millis("2026-12-11T05:59:59"), "22:00", "06:00", zone))
+        assertTrue(!ReminderTimeCalculator.isWithinDailyWindow(millis("2026-12-11T06:00:00"), "22:00", "06:00", zone))
+    }
     @Test
     fun intervalWindowHonorsStopTimeAndOvernightWindows() {
         val zone = ZoneId.of("UTC")
