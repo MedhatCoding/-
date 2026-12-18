@@ -193,9 +193,19 @@ class Media3PlaybackService : MediaSessionService() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val openApp = PendingIntent.getActivity(
+            this, 41,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         builder.setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(currentTitle)
             .setContentText(status)
+            .setContentIntent(openApp)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setPriority(Notification.PRIORITY_MAX)
+            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2))
             .setOngoing(true)
             .addAction(Notification.Action.Builder(
                 android.R.drawable.ic_media_pause, "إيقاف مؤقت",
