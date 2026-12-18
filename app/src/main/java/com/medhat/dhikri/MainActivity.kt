@@ -286,35 +286,44 @@ class MainActivity:ComponentActivity() {
     }
     @Composable private fun DayTimeline(reminders:List<Reminder>,onEdit:(Reminder)->Unit) {
         val date=remember { LocalDate.now() }
-        val width=960.dp
+        val width=1000.dp
         val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
+        val markers=reminders.mapIndexed { index,r ->
+            val times=if(r.mode=="daily") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
+                else ReminderTimeCalculator.occurrencesOnDay(date,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
+            times.map { time -> Triple(time.hour*60+time.minute,index,palette[index%palette.size]) }
+        }.flatten()
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text("جدول اليوم – 24 ساعة",color=Color(0xFFD5B36A),fontSize=18.sp)
-            Text("اسحب أفقيًا لمشاهدة اليوم كاملًا. كل نقطة تمثل موعد تشغيل؛ اضغط عليها لتعديل التذكير.",color=Color.White,fontSize=12.sp)
-            Box(Modifier.horizontalScroll(rememberScrollState()).width(width).height(108.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val y=size.height*0.48f
-                    drawLine(Color(0xFF789187),Offset(0f,y),Offset(size.width,y),strokeWidth=3.dp.toPx())
-                    for(hour in 0..24) {
-                        val x=size.width*hour/24f
-                        drawLine(Color(0xFF789187),Offset(x,y-9.dp.toPx()),Offset(x,y+10.dp.toPx()),strokeWidth=1.dp.toPx())
-                    }
-                }
-                reminders.forEachIndexed { index,r ->
-                    val times=if(r.mode=="daily") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
-                        else ReminderTimeCalculator.occurrencesOnDay(date,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
-                    times.forEach { time ->
-                        val minute=time.hour*60+time.minute
-                        Box(Modifier.offset(x=width*(minute/1440f),y=(43+(index%3)*12).dp).size(11.dp)
-                            .background(palette[index%palette.size],CircleShape).clickable { onEdit(r) })
-                    }
-                }
-                Row(Modifier.align(androidx.compose.ui.Alignment.BottomStart).height(24.dp)) {
-                    for(hour in 0..24) {
-                        Box(Modifier.width(40.dp),contentAlignment=androidx.compose.ui.Alignment.CenterStart) {
-                            Text(if(hour==24)"24" else "%02d".format(hour),fontSize=10.sp,color=Color.LightGray)
+            Text("كل نقطة تمثل موعد تشغيل. الألوان تميز التذكيرات، والنقاط المتقاربة تكشف التداخل.",color=Color.White,fontSize=12.sp)
+            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(108.dp)) {
+                Box(Modifier.width(width).height(108.dp)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val y=size.height*0.48f
+                        drawLine(Color(0xFF789187),Offset(0f,y),Offset(size.width,y),strokeWidth=3.dp.toPx())
+                        for(hour in 0..24) {
+                            val x=size.width*hour/24f
+                            drawLine(Color(0xFF789187),Offset(x,y-9.dp.toPx()),Offset(x,y+10.dp.toPx()),strokeWidth=1.dp.toPx())
+                        }
+                        markers.forEach { marker ->
+                            val x=size.width*(marker.first/1440f)
+                            val lane=marker.second%4
+                            drawCircle(marker.third,5.dp.toPx(),Offset(x, y-17.dp.toPx()+lane*12.dp.toPx()))
                         }
                     }
+                    Row(Modifier.align(androidx.compose.ui.Alignment.BottomStart).height(24.dp)) {
+                        for(hour in 0..24) {
+                            Box(Modifier.width(40.dp),contentAlignment=androidx.compose.ui.Alignment.CenterStart) {
+                                Text(if(hour==24)"24" else "%02d".format(hour),fontSize=10.sp,color=Color.LightGray)
+                            }
+                        }
+                    }
+                }
+            }
+            reminders.forEachIndexed { index,r ->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text("●  ${r.text}  •  ${if(r.mode=="daily") r.startTime else "${r.startTime}–${r.endTime} / ${r.intervalMinutes} د"}",color=palette[index%palette.size],fontSize=12.sp)
+                    TextButton(onClick={onEdit(r)}) { Text("تعديل") }
                 }
             }
         }
@@ -439,7 +448,7 @@ class MainActivity:ComponentActivity() {
                                     n==null||n<1->message="حدد عدد مرات التشغيل"
                                     else->{
                                         val id=editingId ?: (System.currentTimeMillis()%2_000_000_000).toInt()
-                                        val r=Reminder(id,phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,if(mode=="daily")1 else n,mode=mode,endTime=if(mode=="daily")startTime else endTime)
+                                        val r=Reminder(id,phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,n,mode=mode,endTime=if(mode=="daily")startTime else endTime)
                                         reminders=if(editingId==null) reminders+r else reminders.map { if(it.id==id) r.copy(enabled=it.enabled) else it }
                                         saveReminders(this@MainActivity,reminders)
                                         phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";endTime="23:00";interval="30";count="33";mode="interval";editingId=null
