@@ -112,14 +112,16 @@ class ReminderPlaybackInstrumentedTest {
     @Test
     fun playbackRepeatsSeventyTimesConsecutivelyWithoutDroppingRepetitions() {
         Media3PlaybackService.resetTestState()
+        val shortFile = File(context.cacheDir, "ci-short-repeat.wav")
+        writeToneWavMillis(shortFile, durationMillis = 120)
         Media3PlaybackService.start(
             context,
-            Uri.fromFile(audioFile).toString(),
+            Uri.fromFile(shortFile).toString(),
             "اختبار تكرار سبعين مرة",
             70,
             80
         )
-        val deadline = System.currentTimeMillis() + 95_000
+        val deadline = System.currentTimeMillis() + 45_000
         while (System.currentTimeMillis() < deadline &&
             Media3PlaybackService.testPlayCompletedCount < 70 &&
             Media3PlaybackService.testLastPlaybackError == null
@@ -133,6 +135,7 @@ class ReminderPlaybackInstrumentedTest {
                 Media3PlaybackService.testPlayCompletedCount == 70 &&
                 Media3PlaybackService.testLastPlaybackError == null
         )
+        shortFile.delete()
     }
 
     @Test
@@ -323,10 +326,14 @@ class ReminderPlaybackInstrumentedTest {
     }
 
     private fun writeToneWav(file: File, durationSeconds: Int) {
+        writeToneWavMillis(file, durationSeconds * 1_000)
+    }
+
+    private fun writeToneWavMillis(file: File, durationMillis: Int) {
         val sampleRate = 44_100
         val channels = 1
         val bitsPerSample = 16
-        val sampleCount = sampleRate * durationSeconds
+        val sampleCount = sampleRate * durationMillis / 1_000
         val dataSize = sampleCount * channels * bitsPerSample / 8
         FileOutputStream(file).use { output ->
             fun writeAscii(value: String) = output.write(value.toByteArray(Charsets.US_ASCII))
