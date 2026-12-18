@@ -17,13 +17,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -31,9 +37,10 @@ import android.app.TimePickerDialog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.time.LocalDate
 
 private const val PREFS = "dhikri_settings"
-data class Reminder(val id:Int,val text:String,val audio:String,val audioName:String,val startTime:String,val intervalMinutes:Int,val count:Int,val enabled:Boolean=true,val mode:String="interval")
+data class Reminder(val id:Int,val text:String,val audio:String,val audioName:String,val startTime:String,val intervalMinutes:Int,val count:Int,val enabled:Boolean=true,val mode:String="interval",val endTime:String="23:59")
 private fun prefs(c:Context)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
 
 private fun readReminders(c:Context):List<Reminder> {
@@ -42,7 +49,7 @@ private fun readReminders(c:Context):List<Reminder> {
         val o=a.getJSONObject(i)
         Reminder(o.getInt("id"),o.optString("text","ذكر"),o.optString("audio",""),o.optString("audioName","تسجيل صوتي"),
             o.optString("startTime","08:00"),o.optInt("intervalMinutes",o.optInt("minutes",30)).coerceAtLeast(1),
-            o.optInt("count",1).coerceAtLeast(1),o.optBoolean("enabled",true),o.optString("mode","interval"))
+            o.optInt("count",1).coerceAtLeast(1),o.optBoolean("enabled",true),o.optString("mode","interval"),o.optString("endTime","23:59"))
     }.getOrNull() }
 }
 private fun saveReminders(c:Context,list:List<Reminder>) {
@@ -51,7 +58,7 @@ private fun saveReminders(c:Context,list:List<Reminder>) {
     (previousIds-currentIds).forEach { ReminderScheduler.cancel(c,it) }
     val a=JSONArray()
     list.forEach { r -> a.put(JSONObject().put("id",r.id).put("text",r.text).put("audio",r.audio).put("audioName",r.audioName)
-        .put("startTime",r.startTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled).put("mode",r.mode)) }
+        .put("startTime",r.startTime).put("endTime",r.endTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled).put("mode",r.mode)) }
     prefs(c).edit().putString("reminders",a.toString()).apply()
     ReminderScheduler.reschedule(c,list)
 }
@@ -113,7 +120,7 @@ private object ReminderScheduler {
                     .putString(zoneKey,zone.id).putString(modeKey,r.mode).apply()
             }
         }
-        return ReminderTimeCalculator.nextInterval(now,anchor,r.intervalMinutes.coerceAtLeast(1))
+        return ReminderTimeCalculator.nextIntervalInWindow(now,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),zone)
     }
     fun reschedule(c:Context,list:List<Reminder>) {
         val am=c.getSystemService(AlarmManager::class.java)
@@ -277,11 +284,49 @@ class MainActivity:ComponentActivity() {
         val parsed=parseTime(value)?: (8 to 0)
         OutlinedButton(onClick={ TimePickerDialog(context,{_,hour,minute->onValue(String.format("%02d:%02d",hour,minute))},parsed.first,parsed.second,true).show() },modifier=Modifier.fillMaxWidth()) { Text("$label: $value") }
     }
+    @Composable private fun DayTimeline(reminders:List<Reminder>,onEdit:(Reminder)->Unit) {
+        val date=remember { LocalDate.now() }
+        val width=960.dp
+        val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text("جدول اليوم – 24 ساعة",color=Color(0xFFD5B36A),fontSize=18.sp)
+            Text("اسحب أفقيًا لمشاهدة اليوم كاملًا. كل نقطة تمثل موعد تشغيل؛ اضغط عليها لتعديل التذكير.",color=Color.White,fontSize=12.sp)
+            Box(Modifier.horizontalScroll(rememberScrollState()).width(width).height(108.dp)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val y=size.height*0.48f
+                    drawLine(Color(0xFF789187),Offset(0f,y),Offset(size.width,y),strokeWidth=3.dp.toPx())
+                    for(hour in 0..24) {
+                        val x=size.width*hour/24f
+                        drawLine(Color(0xFF789187),Offset(x,y-9.dp.toPx()),Offset(x,y+10.dp.toPx()),strokeWidth=1.dp.toPx())
+                    }
+                }
+                reminders.forEachIndexed { index,r ->
+                    val times=if(r.mode=="daily") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
+                        else ReminderTimeCalculator.occurrencesOnDay(date,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
+                    times.forEach { time ->
+                        val minute=time.hour*60+time.minute
+                        Box(Modifier.offset(x=width*(minute/1440f),y=(43+(index%3)*12).dp).size(11.dp)
+                            .background(palette[index%palette.size],CircleShape).clickable { onEdit(r) })
+                    }
+                }
+                Row(Modifier.align(androidx.compose.ui.Alignment.BottomStart).height(24.dp)) {
+                    for(hour in 0..24) {
+                        Box(Modifier.width(40.dp),contentAlignment=androidx.compose.ui.Alignment.CenterStart) {
+                            Text(if(hour==24)"24" else "%02d".format(hour),fontSize=10.sp,color=Color.LightGray)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable private fun AppScreen() {
         var phrase by remember { mutableStateOf("سُبْحَانَ اللَّهِ") }
         var draftAudio by remember { mutableStateOf("") }
         var draftName by remember { mutableStateOf("لم يتم اختيار تسجيل لهذا التذكير") }
         var startTime by remember { mutableStateOf("08:00") }
+        var endTime by remember { mutableStateOf("23:00") }
+        var editingId by remember { mutableStateOf<Int?>(null) }
         var mode by remember { mutableStateOf("interval") }
         var interval by remember { mutableStateOf("30") }
         var count by remember { mutableStateOf("33") }
@@ -319,6 +364,12 @@ class MainActivity:ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
             Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
             Text("كل تذكير يشغّل التسجيل الصوتي الذي تختاره له",color=Color.White)
+            DayTimeline(reminders) { r ->
+                editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
+                startTime=r.startTime;endTime=r.endTime;mode=r.mode
+                interval=r.intervalMinutes.toString();count=r.count.toString()
+                message="تم تحميل التذكير للتعديل. غيّر بياناته ثم احفظ."
+            }
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 item {
                     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -372,6 +423,7 @@ class MainActivity:ComponentActivity() {
                             Text(draftName,color=Color(0xFFD5B36A))
                             Button(onClick={picker.launch(arrayOf("audio/*"))},modifier=Modifier.fillMaxWidth()){Text("اختيار تسجيل من الهاتف")}
                             TimeSelectField("وقت التشغيل",startTime){startTime=it}
+                            if(mode=="interval") TimeSelectField("وقت إيقاف التذكير اليومي",endTime){endTime=it}
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { FilterChip(selected=mode=="daily",onClick={mode="daily"},label={Text("مرة يوميًا")}); FilterChip(selected=mode=="interval",onClick={mode="interval"},label={Text("تكرار دوري")}) }
                             if(mode=="interval") OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(5)},label={Text("الفاصل بالدقائق")},modifier=Modifier.fillMaxWidth())
                             OutlinedTextField(count,{count=it.filter(Char::isDigit).take(5)},label={Text("عدد مرات تشغيل التسجيل في كل مرة")},modifier=Modifier.fillMaxWidth())
@@ -381,16 +433,20 @@ class MainActivity:ComponentActivity() {
                                     phrase.isBlank()->message="اكتب اسم الذكر"
                                     draftAudio.isBlank()->message="اختار تسجيلًا لهذا التذكير"
                                     t==null->message="اكتب الموعد بصيغة 24 ساعة مثل 08:30"
-                                    mode=="interval"&&(every==null||every<1)->message="حدد فترة تكرار دقيقة واحدة على الأقل"
+                                    mode=="interval"&&parseTime(endTime)==null->message="حدد وقت إيقاف صحيحًا"
+                                    mode=="interval"&&(every==null||every<1||every>1440)->message="حدد فاصلًا من دقيقة إلى 1440 دقيقة"
+                                    mode=="interval"&&every!!>0&&parseTime(endTime)==t->message="وقت الإيقاف يساوي وقت البداية؛ اختر وقتًا مختلفًا"
                                     n==null||n<1->message="حدد عدد مرات التشغيل"
                                     else->{
-                                        val r=Reminder((System.currentTimeMillis()%2_000_000_000).toInt(),phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,if(mode=="daily")1 else n,mode=mode)
-                                        reminders=reminders+r;saveReminders(this@MainActivity,reminders)
-                                        phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";interval="30";count="33";mode="interval"
-                                        message="تم حفظ التذكير بتسجيله ووقته وعدده المستقل"
+                                        val id=editingId ?: (System.currentTimeMillis()%2_000_000_000).toInt()
+                                        val r=Reminder(id,phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,if(mode=="daily")1 else n,mode=mode,endTime=if(mode=="daily")startTime else endTime)
+                                        reminders=if(editingId==null) reminders+r else reminders.map { if(it.id==id) r.copy(enabled=it.enabled) else it }
+                                        saveReminders(this@MainActivity,reminders)
+                                        phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";endTime="23:00";interval="30";count="33";mode="interval";editingId=null
+                                        message="تم حفظ التذكير وإعادة حساب مواعيده على الجدول اليومي"
                                     }
                                 }
-                            },modifier=Modifier.fillMaxWidth()){Text("＋ حفظ التذكير")}
+                            },modifier=Modifier.fillMaxWidth()){Text(if(editingId==null)"＋ حفظ التذكير" else "حفظ التعديلات")}
                         }
                     }
                 }
@@ -414,9 +470,10 @@ class MainActivity:ComponentActivity() {
                         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                             Text(r.text,color=Color.White,fontSize=18.sp)
                             Text("التسجيل: ${r.audioName}",color=Color(0xFFD5B36A))
-                            Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "بداية ${r.startTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
+                            Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "من ${r.startTime} إلى ${r.endTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
                             Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick={editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName;startTime=r.startTime;endTime=r.endTime;mode=r.mode;interval=r.intervalMinutes.toString();count=r.count.toString();message="تم تحميل التذكير للتعديل"}){Text("تعديل")}
                                 TextButton(onClick={Media3PlaybackService.start(this@MainActivity,r.audio,r.text,r.count,prefs(this@MainActivity).getInt("playback_volume",80));message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
