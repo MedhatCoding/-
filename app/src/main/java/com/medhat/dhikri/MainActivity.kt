@@ -306,7 +306,8 @@ class MainActivity:ComponentActivity() {
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Text("● مواعيد التذكير",color=Color(0xFFD5B36A),fontSize=12.sp)
                     Text("│ الوقت الحالي",color=Color(0xFF80CBC4),fontSize=12.sp)
-                    Text("النوم $sleep • الاستيقاظ $morning",color=Color.LightGray,fontSize=12.sp)
+                    Text("│ الاستيقاظ",color=Color(0xFF9BC6A4),fontSize=12.sp)
+                    Text("│ النوم",color=Color(0xFFFF8A80),fontSize=12.sp)
                 }
                 Column(Modifier.horizontalScroll(scroll)) {
                     Row(Modifier.width(fullWidth)) {
@@ -334,6 +335,10 @@ class MainActivity:ComponentActivity() {
                                         minute+=step
                                     }
                                 }
+                                val wake=parseTime(morning)
+                                val bedtime=parseTime(sleep)
+                                if(wake!=null) Box(Modifier.offset(x=((wake.first*60+wake.second)/60f*72f).dp).width(2.dp).fillMaxHeight().background(Color(0xFF9BC6A4)))
+                                if(bedtime!=null) Box(Modifier.offset(x=((bedtime.first*60+bedtime.second)/60f*72f).dp).width(2.dp).fillMaxHeight().background(Color(0xFFFF8A80)))
                                 Box(Modifier.offset(x=(currentMinute/60f*72f).dp).width(2.dp).fillMaxHeight().background(Color(0xFF80CBC4)))
                             }
                         }
@@ -475,7 +480,7 @@ class MainActivity:ComponentActivity() {
                             Button(onClick={
                                 val m=parseTime(morning);val s=parseTime(sleep)
                                 if(m==null||s==null)message="اكتب الوقت بصيغة HH:mm"
-                                else {prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply();ReminderScheduler.powerTimes(this@MainActivity);message="تم حفظ مواعيد النوم والاستيقاظ"}
+                                else {prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply();ReminderScheduler.syncActiveWindow(this@MainActivity);ReminderScheduler.powerTimes(this@MainActivity);ReminderScheduler.reschedule(this@MainActivity,readReminders(this@MainActivity));message="تم حفظ مواعيد النوم والاستيقاظ وتحديث جدول التذكيرات"}
                             },modifier=Modifier.fillMaxWidth()){Text("حفظ مواعيد النوم")}
                         }
                     }
