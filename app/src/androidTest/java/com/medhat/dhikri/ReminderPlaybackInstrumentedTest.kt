@@ -132,6 +132,7 @@ class ReminderPlaybackInstrumentedTest {
         assertTrue("Playback notification missing", notification != null)
         val actions = notification!!.actions
         assertTrue("Expected three notification actions", actions != null && actions.size == 3)
+        assertTrue("Media session must publish Android playback controls", Media3PlaybackService.testMediaButtonPreferenceCount >= 2)
 
         // Send the actual PendingIntent attached to each notification action.
         actions!![0].actionIntent.send()
@@ -154,6 +155,32 @@ class ReminderPlaybackInstrumentedTest {
         assertTrue("Player still reports active playback after stop", !Media3PlaybackService.testIsPlaying)
     }
 
+
+    @Test
+    fun intervalWindowHonorsStopTimeAndOvernightWindows() {
+        val zone = ZoneId.of("UTC")
+        fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
+        fun local(value: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(value), zone).toString()
+        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-10T09:45:00"), "08:00", "10:00", 30, zone)) == "2026-12-10T10:00")
+        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-10T10:00:01"), "08:00", "10:00", 30, zone)) == "2026-12-11T08:00")
+        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-11T05:00:00"), "22:00", "06:00", 120, zone)) == "2026-12-11T06:00")
+        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-11T06:00:01"), "22:00", "06:00", 120, zone)) == "2026-12-11T22:00")
+        val times = ReminderTimeCalculator.occurrencesOnDay(LocalDateTime.parse("2026-12-11T12:00:00").toLocalDate(), "22:00", "06:00", 120, zone).map { it.toString() }
+        assertTrue(times == listOf("00:00", "02:00", "04:00", "06:00", "22:00"))
+    }
+
+    @Test
+    fun selectedRecordingCompletesAllSeventyConsecutivePlays() {
+        val shortFile = File(context.cacheDir, "ci-seventy-repeat.wav")
+        writeToneWav(shortFile, durationSeconds = 1)
+        Media3PlaybackService.resetTestState()
+        Media3PlaybackService.start(context, Uri.fromFile(shortFile).toString(), "اختبار 70 تكرارًا", 70, 80)
+        val deadline = System.currentTimeMillis() + 100_000
+        while (System.currentTimeMillis() < deadline && Media3PlaybackService.testPlayCompletedCount < 70 && Media3PlaybackService.testLastPlaybackError == null) Thread.sleep(200)
+        assertTrue("Expected all 70 plays. started=${Media3PlaybackService.testPlayStartedCount}, completed=${Media3PlaybackService.testPlayCompletedCount}, error=${Media3PlaybackService.testLastPlaybackError}",
+            Media3PlaybackService.testPlayStartedCount == 70 && Media3PlaybackService.testPlayCompletedCount == 70 && Media3PlaybackService.testLastPlaybackError == null)
+        shortFile.delete()
+    }
     @Test
     fun intervalScheduleUsesSavedAnchorAcrossMidnightAndSleepWake() {
         val zone = ZoneId.of("UTC")
