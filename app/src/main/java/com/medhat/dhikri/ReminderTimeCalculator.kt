@@ -1,5 +1,6 @@
 package com.medhat.dhikri
 
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -23,7 +24,71 @@ internal object ReminderTimeCalculator {
         return candidate.toInstant().toEpochMilli()
     }
 
-    /** Returns the first interval tick strictly after now, preserving the saved original anchor. */
+    /**
+     * Returns the next interval occurrence inside a daily active window.
+     * The window may cross midnight (for example 22:00 -> 06:00).
+     * The end is inclusive; equal start/end means a full 24-hour window.
+     */
+    fun nextIntervalInWindow(
+        nowMillis: Long,
+        startTime: String,
+        endTime: String,
+        intervalMinutes: Int,
+        zone: ZoneId
+    ): Long {
+        require(intervalMinutes >= 1) { "intervalMinutes must be positive" }
+        val start = parse(startTime)
+        val end = parse(endTime)
+        val now = Instant.ofEpochMilli(nowMillis)
+        val today = ZonedDateTime.ofInstant(now, zone).toLocalDate()
+        val candidates = mutableListOf<Long>()
+
+        // Yesterday is included so an overnight window's after-midnight ticks
+        // remain part of the previous day's schedule.
+        for (offset in -1L..2L) {
+            val date = today.plusDays(offset)
+            val windowStart = date.atTime(start)
+            val endDate = if (end.isAfter(start)) date else date.plusDays(1)
+            val windowEnd = endDate.atTime(end)
+            var occurrence = windowStart
+            while (!occurrence.isAfter(windowEnd)) {
+                val instant = occurrence.atZone(zone).toInstant()
+                val millis = instant.toEpochMilli()
+                if (millis > nowMillis) candidates += millis
+                occurrence = occurrence.plusMinutes(intervalMinutes.toLong())
+            }
+        }
+        return candidates.minOrNull()
+            ?: today.plusDays(3).atTime(start).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /** All occurrences from any active window that fall on the requested local date. */
+    fun occurrencesOnDay(
+        date: LocalDate,
+        startTime: String,
+        endTime: String,
+        intervalMinutes: Int,
+        zone: ZoneId
+    ): List<LocalTime> {
+        require(intervalMinutes >= 1) { "intervalMinutes must be positive" }
+        val start = parse(startTime)
+        val end = parse(endTime)
+        val result = mutableListOf<LocalTime>()
+        for (offset in -1L..0L) {
+            val windowDate = date.plusDays(offset)
+            val windowStart = windowDate.atTime(start)
+            val endDate = if (end.isAfter(start)) windowDate else windowDate.plusDays(1)
+            val windowEnd = endDate.atTime(end)
+            var occurrence = windowStart
+            while (!occurrence.isAfter(windowEnd)) {
+                if (occurrence.toLocalDate() == date) result += occurrence.toLocalTime()
+                occurrence = occurrence.plusMinutes(intervalMinutes.toLong())
+            }
+        }
+        return result.sorted()
+    }
+
+    /** Legacy calculation retained for compatibility with existing tests/callers. */
     fun nextInterval(nowMillis: Long, anchorMillis: Long, intervalMinutes: Int): Long {
         require(intervalMinutes >= 1) { "intervalMinutes must be positive" }
         val intervalMillis = intervalMinutes.toLong() * 60_000L
@@ -35,7 +100,7 @@ internal object ReminderTimeCalculator {
 
     private fun parse(value: String): LocalTime {
         val parts = value.trim().split(":")
-        require(parts.size == 2) { "startTime must be HH:mm" }
+        require(parts.size == 2) { "time must be HH:mm" }
         return LocalTime.of(parts[0].toInt(), parts[1].toInt())
     }
 }
