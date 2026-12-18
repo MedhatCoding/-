@@ -23,6 +23,17 @@ internal object ReminderTimeCalculator {
         return candidate.toInstant().toEpochMilli()
     }
 
+    /** True while local clock time is inside the configured daily active window. */
+    fun isWithinActiveWindow(nowMinute: Int, morningMinute: Int, sleepMinute: Int): Boolean {
+        require(nowMinute in 0..1439 && morningMinute in 0..1439 && sleepMinute in 0..1439)
+        if (morningMinute == sleepMinute) return true
+        return if (morningMinute < sleepMinute) {
+            nowMinute >= morningMinute && nowMinute < sleepMinute
+        } else {
+            nowMinute >= morningMinute || nowMinute < sleepMinute
+        }
+    }
+
     /** Returns the first interval tick strictly after now, preserving the saved original anchor. */
     fun nextInterval(nowMillis: Long, anchorMillis: Long, intervalMinutes: Int): Long {
         require(intervalMinutes >= 1) { "intervalMinutes must be positive" }
