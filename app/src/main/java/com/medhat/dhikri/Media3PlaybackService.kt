@@ -95,11 +95,13 @@ class Media3PlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
+                    val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    if (!controller.isTrusted) return accepted.build()
                     val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                         .buildUpon()
                         .add(stopCommand)
                         .build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    return accepted
                         .setAvailableSessionCommands(commands)
                         .setMediaButtonPreferences(playbackButtons)
                         .build()
