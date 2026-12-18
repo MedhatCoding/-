@@ -174,12 +174,13 @@ class ReminderPlaybackInstrumentedTest {
         val zone = ZoneId.of("UTC")
         fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
         fun local(value: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(value), zone).toString()
-        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-10T09:45:00"), "08:00", "10:00", 30, zone)) == "2026-12-10T10:00")
+        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-10T09:29:00"), "08:00", "10:00", 30, zone)) == "2026-12-10T09:30")
+        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-10T09:45:00"), "08:00", "10:00", 30, zone)) == "2026-12-11T08:00")
         assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-10T10:00:01"), "08:00", "10:00", 30, zone)) == "2026-12-11T08:00")
-        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-11T05:00:00"), "22:00", "06:00", 120, zone)) == "2026-12-11T06:00")
+        assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-11T05:00:00"), "22:00", "06:00", 120, zone)) == "2026-12-11T22:00")
         assertTrue(local(ReminderTimeCalculator.nextIntervalInWindow(millis("2026-12-11T06:00:01"), "22:00", "06:00", 120, zone)) == "2026-12-11T22:00")
         val times = ReminderTimeCalculator.occurrencesOnDay(LocalDateTime.parse("2026-12-11T12:00:00").toLocalDate(), "22:00", "06:00", 120, zone).map { it.toString() }
-        assertTrue(times == listOf("00:00", "02:00", "04:00", "06:00", "22:00"))
+        assertTrue(times == listOf("00:00", "02:00", "04:00", "22:00"))
     }
 
     @Test
