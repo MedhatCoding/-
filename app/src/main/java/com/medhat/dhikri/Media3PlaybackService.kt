@@ -80,13 +80,13 @@ class Media3PlaybackService : MediaSessionService() {
             CommandButton.Builder(CommandButton.ICON_PAUSE)
                 .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
                 .setDisplayName("إيقاف مؤقت / استئناف")
-                .setSlots(intArrayOf(CommandButton.SLOT_CENTRAL))
+                .setSlots(CommandButton.SLOT_CENTRAL)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setIconResId(android.R.drawable.ic_menu_close_clear_cancel)
                 .setSessionCommand(stopCommand)
                 .setDisplayName("إيقاف")
-                .setSlots(intArrayOf(CommandButton.SLOT_FORWARD, CommandButton.SLOT_OVERFLOW))
+                .setSlots(CommandButton.SLOT_FORWARD, CommandButton.SLOT_OVERFLOW)
                 .build()
         )
         mediaSession = MediaSession.Builder(this, player)
@@ -95,8 +95,7 @@ class Media3PlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
-                    val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                    if (!controller.isTrusted) return accepted.build()
+                    val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                         .buildUpon()
                         .add(stopCommand)
