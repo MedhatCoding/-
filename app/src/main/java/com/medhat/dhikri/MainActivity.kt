@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,9 +27,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -321,25 +323,36 @@ class MainActivity:ComponentActivity() {
                     reminders.forEach { reminder ->
                         Column(Modifier.width(fullWidth).padding(top=5.dp,bottom=7.dp)) {
                             Text(reminder.text,color=Color.White,fontSize=13.sp)
-                            Box(Modifier.fillMaxWidth().height(30.dp).clip(CircleShape).background(Color(0xFF25483C))) {
-                                for(hour in 0..23) {
-                                    Box(Modifier.offset(x=hourWidth*hour).width(1.dp).fillMaxHeight().background(Color(0xFF547064)))
+                            val start=parseTime(reminder.startTime)
+                            val wake=parseTime(morning)
+                            val bedtime=parseTime(sleep)
+                            Canvas(Modifier.width(fullWidth).height(30.dp)) {
+                                val centerY=size.height/2f
+                                drawLine(Color(0xFF25483C),Offset(0f,centerY),Offset(size.width,centerY),strokeWidth=8.dp.toPx())
+                                for(hour in 0..24) {
+                                    val x=size.width*hour/24f
+                                    drawLine(Color(0xFF547064),Offset(x,0f),Offset(x,size.height),strokeWidth=1.dp.toPx())
                                 }
-                                val start=parseTime(reminder.startTime)
                                 if(start!=null) {
                                     val first=start.first*60+start.second
                                     val step=if(reminder.mode=="daily") 1440 else reminder.intervalMinutes.coerceAtLeast(1)
                                     var minute=first
                                     while(minute<1440) {
-                                        Box(Modifier.offset(x=(minute/60f*72f-5f).dp).size(10.dp).align(Alignment.CenterStart).background(Color(0xFFFFD166),CircleShape))
+                                        drawCircle(Color(0xFFFFD166),radius=5.dp.toPx(),center=Offset(size.width*minute/1440f,centerY))
                                         minute+=step
                                     }
                                 }
-                                val wake=parseTime(morning)
-                                val bedtime=parseTime(sleep)
-                                if(wake!=null) Box(Modifier.offset(x=((wake.first*60+wake.second)/60f*72f).dp).width(2.dp).fillMaxHeight().background(Color(0xFF9BC6A4)))
-                                if(bedtime!=null) Box(Modifier.offset(x=((bedtime.first*60+bedtime.second)/60f*72f).dp).width(2.dp).fillMaxHeight().background(Color(0xFFFF8A80)))
-                                Box(Modifier.offset(x=(currentMinute/60f*72f).dp).width(2.dp).fillMaxHeight().background(Color(0xFF80CBC4)))
+                                fun mark(time:Pair<Int,Int>?,color:Color) {
+                                    if(time!=null) {
+                                        val minute=time.first*60+time.second
+                                        val x=size.width*minute/1440f
+                                        drawLine(color,Offset(x,0f),Offset(x,size.height),strokeWidth=2.dp.toPx())
+                                    }
+                                }
+                                mark(wake,Color(0xFF9BC6A4))
+                                mark(bedtime,Color(0xFFFF8A80))
+                                val nowX=size.width*currentMinute/1440f
+                                drawLine(Color(0xFF80CBC4),Offset(nowX,0f),Offset(nowX,size.height),strokeWidth=2.dp.toPx())
                             }
                         }
                     }
