@@ -17,12 +17,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -277,6 +282,58 @@ class MainActivity:ComponentActivity() {
         val parsed=parseTime(value)?: (8 to 0)
         OutlinedButton(onClick={ TimePickerDialog(context,{_,hour,minute->onValue(String.format("%02d:%02d",hour,minute))},parsed.first,parsed.second,true).show() },modifier=Modifier.fillMaxWidth()) { Text("$label: $value") }
     }
+    @Composable private fun DailyTimeline(reminders:List<Reminder>,morning:String,sleep:String) {
+        val scroll=rememberScrollState()
+        val hourWidth=72.dp
+        val fullWidth=hourWidth*24
+        val now=Calendar.getInstance()
+        val currentMinute=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
+        Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("خريطة اليوم — 24 ساعة",color=Color(0xFFD5B36A),fontSize=20.sp)
+                Text("اسحب أفقيًا لمشاهدة اليوم كاملًا. كل نقطة تمثل موعد تشغيل، والنقاط المتقاربة تكشف التداخل.",color=Color.White,fontSize=13.sp)
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text("● مواعيد التذكير",color=Color(0xFFD5B36A),fontSize=12.sp)
+                    Text("│ الوقت الحالي",color=Color(0xFF80CBC4),fontSize=12.sp)
+                    Text("النوم $sleep • الاستيقاظ $morning",color=Color.LightGray,fontSize=12.sp)
+                }
+                Column(Modifier.horizontalScroll(scroll)) {
+                    Row(Modifier.width(fullWidth)) {
+                        for(hour in 0..23) {
+                            Box(Modifier.width(hourWidth).height(30.dp)) {
+                                Text(String.format("%02d:00",hour),color=Color.White,fontSize=11.sp,modifier=Modifier.align(Alignment.TopStart))
+                                Box(Modifier.align(Alignment.BottomStart).width(1.dp).height(8.dp).background(Color.LightGray))
+                            }
+                        }
+                    }
+                    reminders.forEach { reminder ->
+                        Column(Modifier.width(fullWidth).padding(top=5.dp,bottom=7.dp)) {
+                            Text(reminder.text,color=Color.White,fontSize=13.sp)
+                            Box(Modifier.fillMaxWidth().height(30.dp).clip(CircleShape).background(Color(0xFF25483C))) {
+                                for(hour in 0..23) {
+                                    Box(Modifier.offset(x=hourWidth*hour).width(1.dp).fillMaxHeight().background(Color(0xFF547064)))
+                                }
+                                val start=parseTime(reminder.startTime)
+                                if(start!=null) {
+                                    val first=start.first*60+start.second
+                                    val step=if(reminder.mode=="daily") 1440 else reminder.intervalMinutes.coerceAtLeast(1)
+                                    var minute=first
+                                    while(minute<1440) {
+                                        Box(Modifier.offset(x=(minute/60f*72f-5f).dp).size(10.dp).align(Alignment.CenterStart).background(Color(0xFFFFD166),CircleShape))
+                                        minute+=step
+                                    }
+                                }
+                                Box(Modifier.offset(x=(currentMinute/60f*72f).dp).width(2.dp).fillMaxHeight().background(Color(0xFF80CBC4)))
+                            }
+                        }
+                    }
+                    if(reminders.isEmpty()) Text("أضف تذكيرًا ليظهر على خريطة اليوم.",color=Color.LightGray,modifier=Modifier.padding(12.dp))
+                }
+                Text("عدد النقاط يوضح مرات بدء التسجيل خلال اليوم؛ عدد مرات إعادة التسجيل في الموعد يظهر في بطاقة كل تذكير.",color=Color.LightGray,fontSize=12.sp)
+            }
+        }
+    }
+
     @Composable private fun AppScreen() {
         var phrase by remember { mutableStateOf("سُبْحَانَ اللَّهِ") }
         var draftAudio by remember { mutableStateOf("") }
@@ -290,6 +347,10 @@ class MainActivity:ComponentActivity() {
         var sleep by remember { mutableStateOf(prefs(this).getString("sleep","23:00")?:"23:00") }
         var reminders by remember { mutableStateOf(readReminders(this)) }
         var message by remember { mutableStateOf("") }
+        var editingReminder by remember { mutableStateOf<Reminder?>(null) }
+        var editStart by remember { mutableStateOf("08:00") }
+        var editInterval by remember { mutableStateOf("30") }
+        var editCount by remember { mutableStateOf("1") }
         var permissionRefresh by remember { mutableIntStateOf(0) }
         val batteryOptimizationLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefresh++; message="تم تحديث حالة إعدادات البطارية." }
         val exactAlarmLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -374,7 +435,7 @@ class MainActivity:ComponentActivity() {
                             TimeSelectField("وقت التشغيل",startTime){startTime=it}
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { FilterChip(selected=mode=="daily",onClick={mode="daily"},label={Text("مرة يوميًا")}); FilterChip(selected=mode=="interval",onClick={mode="interval"},label={Text("تكرار دوري")}) }
                             if(mode=="interval") OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(5)},label={Text("الفاصل بالدقائق")},modifier=Modifier.fillMaxWidth())
-                            OutlinedTextField(count,{count=it.filter(Char::isDigit).take(5)},label={Text("عدد مرات تشغيل التسجيل في كل مرة")},modifier=Modifier.fillMaxWidth())
+                            OutlinedTextField(count,{count=it.filter(Char::isDigit).take(5)},label={Text("عدد مرات تشغيل التسجيل في كل موعد (مثلاً 70)")},modifier=Modifier.fillMaxWidth())
                             Button(onClick={
                                 val t=parseTime(startTime);val every=interval.toIntOrNull();val n=count.toIntOrNull()
                                 when {
@@ -384,7 +445,7 @@ class MainActivity:ComponentActivity() {
                                     mode=="interval"&&(every==null||every<1)->message="حدد فترة تكرار دقيقة واحدة على الأقل"
                                     n==null||n<1->message="حدد عدد مرات التشغيل"
                                     else->{
-                                        val r=Reminder((System.currentTimeMillis()%2_000_000_000).toInt(),phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,if(mode=="daily")1 else n,mode=mode)
+                                        val r=Reminder((System.currentTimeMillis()%2_000_000_000).toInt(),phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,n,mode=mode)
                                         reminders=reminders+r;saveReminders(this@MainActivity,reminders)
                                         phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";interval="30";count="33";mode="interval"
                                         message="تم حفظ التذكير بتسجيله ووقته وعدده المستقل"
@@ -408,6 +469,7 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                 }
+                item { DailyTimeline(reminders,morning,sleep) }
                 item { Text("التذكيرات المحفوظة (${reminders.size})",color=Color(0xFFD5B36A),fontSize=20.sp) }
                 items(reminders,key={it.id}) { r ->
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
@@ -415,15 +477,48 @@ class MainActivity:ComponentActivity() {
                             Text(r.text,color=Color.White,fontSize=18.sp)
                             Text("التسجيل: ${r.audioName}",color=Color(0xFFD5B36A))
                             Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "بداية ${r.startTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
-                            Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
+                            Text("التسجيل يعاد تشغيله ${r.count} مرة متتابعة في كل موعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick={Media3PlaybackService.start(this@MainActivity,r.audio,r.text,r.count,prefs(this@MainActivity).getInt("playback_volume",80));message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
+                                TextButton(onClick={editingReminder=r;editStart=r.startTime;editInterval=r.intervalMinutes.toString();editCount=r.count.toString()}){Text("تعديل")}
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
                             }
                         }
                     }
                 }
+            }
+            if(editingReminder!=null) {
+                AlertDialog(
+                    onDismissRequest={editingReminder=null},
+                    title={Text("تعديل مواعيد ${editingReminder!!.text}")},
+                    text={
+                        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            TimeSelectField("وقت البداية",editStart){editStart=it}
+                            if(editingReminder!!.mode=="interval") OutlinedTextField(editInterval,{editInterval=it.filter(Char::isDigit).take(5)},label={Text("الفاصل بالدقائق")})
+                            OutlinedTextField(editCount,{editCount=it.filter(Char::isDigit).take(5)},label={Text("مرات تشغيل التسجيل في كل موعد")})
+                        }
+                    },
+                    confirmButton={
+                        TextButton(onClick={
+                            val n=editCount.toIntOrNull()
+                            val every=editInterval.toIntOrNull()
+                            if(parseTime(editStart)==null||n==null||n<1||(editingReminder!!.mode=="interval"&&(every==null||every<1))) {
+                                message="راجع وقت البداية والفاصل وعدد مرات التشغيل"
+                            } else {
+                                val target=editingReminder!!
+                                val updated=reminders.map { item ->
+                                    if(item.id==target.id) item.copy(startTime=editStart,intervalMinutes=if(item.mode=="daily")1440 else every!!,count=n) else item
+                                }
+                                reminders=updated
+                                saveReminders(this@MainActivity,updated)
+                                message="تم تعديل الجدول وعدد مرات التشغيل وإعادة جدولة التذكير"
+                                editingReminder=null
+                            }
+                        }){Text("حفظ")}
+                    },
+                    dismissButton={TextButton(onClick={editingReminder=null}){Text("إلغاء")}}
+                )
             }
             if(message.isNotBlank())Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(6.dp))
         }
