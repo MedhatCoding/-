@@ -20,9 +20,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -291,7 +296,17 @@ class MainActivity:ComponentActivity() {
             Text("نشاط التطبيق العام: من $morning إلى $sleep. كل نقطة تمثل موعد تشغيل؛ الألوان تميز التذكيرات والنقاط المتقاربة تكشف التداخل.",color=Color.White,fontSize=12.sp)
             Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(108.dp)) {
                 Box(Modifier.width(width).height(108.dp)) {
-                    Canvas(Modifier.fillMaxSize()) {
+                    Canvas(Modifier.fillMaxSize().pointerInput(markers,reminders) {
+                        detectTapGestures { tap ->
+                            val nearest=markers.minByOrNull { marker ->
+                                val x=size.width*(marker.first/1440f)
+                                val y=size.height*0.48f-17.dp.toPx()+(marker.second%4)*12.dp.toPx()
+                                val dx=x-tap.x; val dy=y-tap.y
+                                dx*dx+dy*dy
+                            }
+                            if(nearest!=null) onEdit(reminders[nearest.second])
+                        }
+                    }) {
                         val y=size.height*0.48f
                         drawLine(Color(0xFF789187),Offset(0f,y),Offset(size.width,y),strokeWidth=3.dp.toPx())
                         for(hour in 0..24) {
@@ -363,9 +378,19 @@ class MainActivity:ComponentActivity() {
                 }.onFailure { message="تعذر حفظ الملف الصوتي: "+it.message }
             }
         }
-        Column(Modifier.fillMaxSize().background(Color(0xFF0D211B)).padding(16.dp)) {
-            Text("ذِكري",fontSize=30.sp,color=Color(0xFFD5B36A))
-            Text("كل تذكير يشغّل التسجيل الصوتي الذي تختاره له",color=Color.White)
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF09251B),Color(0xFF071710),Color(0xFF102B21)))).padding(14.dp)) {
+            Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF174331))) {
+                Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF1D503B),Color(0xFF0E3022)))).padding(18.dp),
+                    horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("ذِكري",fontSize=30.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
+                        Text("رفيق أذكارك الصوتية",color=Color(0xFFE3EFE6),fontSize=13.sp)
+                        Text("تذكّر • استمع • اطمئن",color=Color(0xFFB8D5C1),fontSize=11.sp)
+                    }
+                    Text("☾",fontSize=48.sp,color=Color(0xFFFFD98B))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             DayTimeline(reminders,morning,sleep) { r ->
                 editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
                 startTime=r.startTime;endTime=r.endTime;mode=r.mode
