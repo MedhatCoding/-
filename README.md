@@ -55,3 +55,21 @@ gradle --no-daemon :app:assembleDebug
 - AndroidX Media3 ExoPlayer وMediaSession
 - AlarmManager للتذكيرات المجدولة
 - SharedPreferences لحفظ إعدادات التذكيرات محليًا
+
+
+## تحديثات واجهة وجدولة قيد الاختبار
+
+يتضمن فرع `feature/weekly-monthly-navigation-timeline` خطًا زمنيًا أفقيًا بدقة 15 دقيقة، وأنماط تذكير يومية وأسبوعية وشهرية، وناف بار للأقسام. لا تُعد هذه التغييرات إصدارًا نهائيًا قبل نجاح اختبارات Android.
+
+Build validation rerun after Kotlin syntax correction.
+
+Queue regression test now also verifies duplicate alarm coalescing while a long recording is active.
+
+
+## القرآن والأحاديث
+
+- نص القرآن بالرسم العثماني من Tanzil Project، الإصدار 1.1، يُنزّل أثناء بناء APK ويُضمّن كأصل محلي للعمل دون إنترنت.
+- ملف النص مثبت ببصمة SHA-256 للتحقق من سلامته، ولا يُجرى أي تعديل على نص الآيات.
+- يجب إبقاء إشعار حقوق Tanzil وذكر المصدر ورابط https://tanzil.net/ وفق شروطه: https://tanzil.net/docs/Text_License
+- قسم الأحاديث يستخدم واجهة HadeethEnc الرسمية المجانية دون مفتاح API، مع تصنيفات وبحث وعرض المتن والدرجة والتخريج والشرح. تُحفظ التصنيفات والصفحات والأحاديث التي تم فتحها محليًا لتظل متاحة دون إنترنت بعد تنزيلها أول مرة.
+- تُحفظ نصوص HadeethEnc كما وردت دون تعديل، مع ذكر المصدر. شروط المصدر تسمح بتنزيل المحتوى وتخزينه للاستخدام دون اتصال، مع الالتزام بإظهار المصدر ورقم الإصدار ومزامنة التحديثات: https://hadeethenc.com/ar/api-docs

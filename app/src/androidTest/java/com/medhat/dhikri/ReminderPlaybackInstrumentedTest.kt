@@ -214,6 +214,21 @@ class ReminderPlaybackInstrumentedTest {
     }
 
     @Test
+    fun weeklyAndMonthlySchedulesChooseNextMatchingCalendarDate() {
+        val zone = ZoneId.of("UTC")
+        fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
+        fun local(value: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(value), zone).toString()
+
+        // Thursday 2026-12-24: next Friday is tomorrow; after Friday's time, advance one week.
+        assertTrue(local(ReminderTimeCalculator.nextWeekly(millis("2026-12-24T10:00:00"), "08:00", 5, zone)) == "2026-12-25T08:00")
+        assertTrue(local(ReminderTimeCalculator.nextWeekly(millis("2026-12-25T09:00:00"), "08:00", 5, zone)) == "2027-01-01T08:00")
+
+        // The 31st clamps to the last day of shorter months.
+        assertTrue(local(ReminderTimeCalculator.nextMonthly(millis("2026-02-01T10:00:00"), "08:00", 31, zone)) == "2026-02-28T08:00")
+        assertTrue(local(ReminderTimeCalculator.nextMonthly(millis("2026-02-28T09:00:00"), "08:00", 31, zone)) == "2026-03-31T08:00")
+    }
+
+    @Test
     fun dailyScheduleUsesLocalClockAndMovesToTomorrowAfterMissedTime() {
         val zone = ZoneId.of("UTC")
         fun millis(value: String) = LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
@@ -260,6 +275,8 @@ class ReminderPlaybackInstrumentedTest {
         Media3PlaybackService.resetTestState()
 
         Media3PlaybackService.start(context, Uri.fromFile(longFile).toString(), "أذكار الصباح الطويلة", 1, 80)
+        Media3PlaybackService.start(context, Uri.fromFile(shortFile).toString(), "التذكير التالي", 1, 80)
+        // Repeated alarm delivery while the same request is pending must not duplicate it.
         Media3PlaybackService.start(context, Uri.fromFile(shortFile).toString(), "التذكير التالي", 1, 80)
 
         val deadline = System.currentTimeMillis() + 20_000

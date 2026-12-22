@@ -35,3 +35,31 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
+
+// Download the publisher-verified Tanzil Uthmani 1.1 text at build time.
+// The exact publisher file is SHA-256 pinned; the app packages it as an offline asset.
+val quranAsset = layout.projectDirectory.file("src/main/assets/quran-uthmani.txt")
+val downloadTanzilQuran by tasks.registering {
+    outputs.file(quranAsset)
+    outputs.upToDateWhen { false }
+    doLast {
+        val target = quranAsset.asFile
+        val expectedSha256 = "ac0724796cbbda0f4801470fbbd11d0f3c5802067bae0493466d0128b0c667af"
+        val validExisting = target.exists() && java.security.MessageDigest.getInstance("SHA-256")
+            .digest(target.readBytes()).joinToString("") { "%02x".format(it) } == expectedSha256
+        if (!validExisting) {
+            target.parentFile.mkdirs()
+            val connection = java.net.URL("https://raw.githubusercontent.com/iptvchecker/content-tanzil/main/tanzil-uthmani-1.1.txt").openConnection()
+            connection.connectTimeout = 30000
+            connection.readTimeout = 60000
+            val bytes = connection.getInputStream().use { it.readBytes() }
+            val actualSha256 = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(bytes).joinToString("") { "%02x".format(it) }
+            check(bytes.size == 1334737 && actualSha256 == expectedSha256) {
+                "Tanzil Quran asset failed integrity verification. Expected SHA-256 " + expectedSha256 + ", got " + actualSha256
+            }
+            target.writeBytes(bytes)
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(downloadTanzilQuran) }

@@ -1,7 +1,7 @@
 name: Android APK and emulator tests
 on:
   push:
-    branches: [main, media3-playback-migration]
+    branches: [main, media3-playback-migration, feature/weekly-monthly-navigation-timeline]
   workflow_dispatch:
 
 concurrency:
