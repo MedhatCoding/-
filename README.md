@@ -55,3 +55,8 @@ gradle --no-daemon :app:assembleDebug
 - AndroidX Media3 ExoPlayer وMediaSession
 - AlarmManager للتذكيرات المجدولة
 - SharedPreferences لحفظ إعدادات التذكيرات محليًا
+
+
+## تحديثات واجهة وجدولة قيد الاختبار
+
+يتضمن فرع `feature/weekly-monthly-navigation-timeline` خطًا زمنيًا أفقيًا بدقة 15 دقيقة، وأنماط تذكير يومية وأسبوعية وشهرية، وناف بار للأقسام. لا تُعد هذه التغييرات إصدارًا نهائيًا قبل نجاح اختبارات Android.
