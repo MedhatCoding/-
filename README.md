@@ -64,3 +64,11 @@ gradle --no-daemon :app:assembleDebug
 Build validation rerun after Kotlin syntax correction.
 
 Queue regression test now also verifies duplicate alarm coalescing while a long recording is active.
+
+
+## القرآن والأحاديث
+
+- نص القرآن بالرسم العثماني من Tanzil Project، الإصدار 1.1، يُنزّل أثناء بناء APK ويُضمّن كأصل محلي للعمل دون إنترنت.
+- ملف النص مثبت ببصمة SHA-256 للتحقق من سلامته، ولا يُجرى أي تعديل على نص الآيات.
+- يجب إبقاء إشعار حقوق Tanzil وذكر المصدر ورابط https://tanzil.net/ وفق شروطه: https://tanzil.net/docs/Text_License
+- قسم الأحاديث يفتح صحيح البخاري وصحيح مسلم على Sunnah.com. لا تُنسخ مجموعات الموقع كاملة؛ القراءة دون إنترنت تنتظر موافقة API الرسمية ومراعاة شروط المصدر: https://sunnah.com/developers
