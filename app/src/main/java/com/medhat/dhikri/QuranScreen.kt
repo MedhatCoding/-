@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private data class QuranSurah(val number:Int,val name:String,val ayahCount:Int)
-private data class QuranAyah(val surah:Int,val number:Int,val text:String)
+private data class QuranAyah(val surah:Int,val number:Int,val text:String,val bismillah:String? = null)
 
 private val quranSurahs = listOf(
     "الفاتحة" to 7, "البقرة" to 286, "آل عمران" to 200, "النساء" to 176,
@@ -62,9 +62,18 @@ private fun readBundledQuran(context: android.content.Context): List<QuranAyah> 
     require(lines.size == 6236) { "عدد آيات ملف القرآن غير مطابق للمصحف (المتوقع 6236)." }
     val result = ArrayList<QuranAyah>(6236)
     var lineIndex = 0
+    val standardBismillah = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+    val mergedBehBismillah = "بِّسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
     quranSurahs.forEach { surah ->
         repeat(surah.ayahCount) { ayahIndex ->
-            result += QuranAyah(surah.number, ayahIndex + 1, lines[lineIndex++])
+            val originalLine = lines[lineIndex++]
+            if (ayahIndex == 0 && surah.number != 1 && surah.number != 9) {
+                val prefix = listOf(standardBismillah, mergedBehBismillah).firstOrNull { originalLine.startsWith(it) }
+                    ?: error("تعذر تحديد البسملة الافتتاحية لسورة " + surah.number)
+                result += QuranAyah(surah.number, ayahIndex + 1, originalLine.substring(prefix.length).trimStart(), prefix)
+            } else {
+                result += QuranAyah(surah.number, ayahIndex + 1, originalLine)
+            }
         }
     }
     return result
@@ -125,6 +134,16 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                 items(filtered, key = { it.surah.toString() + ":" + it.number }) { ayah ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (ayah.bismillah != null) {
+                                Text(
+                                    ayah.bismillah,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFFD5B36A),
+                                    fontSize = 21.sp,
+                                    lineHeight = 38.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                             Text(
                                 ayah.text,
                                 modifier = Modifier.fillMaxWidth(),
