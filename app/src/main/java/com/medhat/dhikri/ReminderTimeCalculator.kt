@@ -14,6 +14,33 @@ internal object ReminderTimeCalculator {
         return now.toLocalDate().atTime(time).atZone(zone).toInstant().toEpochMilli()
     }
 
+    fun nextWeekly(nowMillis: Long, startTime: String, dayOfWeek: Int, zone: ZoneId): Long {
+        require(dayOfWeek in 1..7)
+        val time=parse(startTime)
+        val now=ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis),zone)
+        var date=now.toLocalDate().with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.of(dayOfWeek)))
+        var candidate=date.atTime(time).atZone(zone)
+        if(candidate.toInstant().toEpochMilli()<=nowMillis) {
+            date=date.plusWeeks(1)
+            candidate=date.atTime(time).atZone(zone)
+        }
+        return candidate.toInstant().toEpochMilli()
+    }
+
+    fun nextMonthly(nowMillis: Long, startTime: String, dayOfMonth: Int, zone: ZoneId): Long {
+        require(dayOfMonth in 1..31)
+        val time=parse(startTime)
+        val now=ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis),zone)
+        var date=now.toLocalDate().withDayOfMonth(minOf(dayOfMonth,now.toLocalDate().lengthOfMonth()))
+        var candidate=date.atTime(time).atZone(zone)
+        if(candidate.toInstant().toEpochMilli()<=nowMillis) {
+            val nextMonth=now.toLocalDate().plusMonths(1)
+            date=nextMonth.withDayOfMonth(minOf(dayOfMonth,nextMonth.lengthOfMonth()))
+            candidate=date.atTime(time).atZone(zone)
+        }
+        return candidate.toInstant().toEpochMilli()
+    }
+
     fun nextDaily(nowMillis: Long, startTime: String, zone: ZoneId): Long {
         val time = parse(startTime)
         val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zone)
