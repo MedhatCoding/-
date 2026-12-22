@@ -351,7 +351,7 @@ class MainActivity:ComponentActivity() {
         var dayOfWeek by remember { mutableIntStateOf(5) }
         var dayOfMonth by remember { mutableIntStateOf(1) }
         var selectedSection by remember { mutableStateOf("الرئيسية") }
-        var tasbihCount by remember { mutableIntStateOf(0) }
+        var tasbihCount by remember { mutableIntStateOf(prefs(this@MainActivity).getInt("tasbih_count",0)) }
         var interval by remember { mutableStateOf("30") }
         var count by remember { mutableStateOf("33") }
         var playbackVolume by remember { mutableFloatStateOf(prefs(this).getInt("playback_volume",80).toFloat()) }
@@ -519,7 +519,12 @@ class MainActivity:ComponentActivity() {
                         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                             Text(r.text,color=Color.White,fontSize=18.sp)
                             Text("التسجيل: ${r.audioName}",color=Color(0xFFD5B36A))
-                            Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "من ${r.startTime} إلى ${r.endTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
+                            Text(when(r.mode) {
+                                "daily" -> "يوميًا الساعة ${r.startTime}"
+                                "weekly" -> "أسبوعيًا يوم ${listOf("","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","الأحد")[r.dayOfWeek]} الساعة ${r.startTime}"
+                                "monthly" -> "شهريًا يوم ${r.dayOfMonth} الساعة ${r.startTime}"
+                                else -> "من ${r.startTime} إلى ${r.endTime} • كل ${r.intervalMinutes} دقيقة"
+                            },color=Color.White)
                             Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick={editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName;startTime=r.startTime;endTime=r.endTime;mode=r.mode;dayOfWeek=r.dayOfWeek;dayOfMonth=r.dayOfMonth;interval=r.intervalMinutes.toString();count=r.count.toString();message="تم تحميل التذكير للتعديل"}){Text("تعديل")}
@@ -537,17 +542,23 @@ class MainActivity:ComponentActivity() {
                         "القرآن" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             Text("القرآن الكريم",fontSize=26.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
                             Text("قسم المصحف المكتوب والتلاوات الصوتية",color=Color.White)
-                            Text("سيتم ربط النص والتلاوات بمصدر موثوق مع فهرس السور والآيات.",color=Color.LightGray)
+                            Text("افتح المصحف المكتوب أو استمع للتلاوات من مصدر قرآني معروف.",color=Color.LightGray)
+                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://quran.com/")) )}) { Text("فتح المصحف المكتوب") }
+                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://quran.com/reciters")) )}) { Text("استماع للتلاوات") }
+                            Text("المصدر: Quran.com",color=Color(0xFFD5B36A),fontSize=12.sp)
                         }
                         "السبحة" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)) {
                             Text("السبحة الإلكترونية",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
                             Text(tasbihCount.toString(),fontSize=56.sp,color=Color.White)
-                            Button(onClick={tasbihCount++}) { Text("تسبيح") }
-                            OutlinedButton(onClick={tasbihCount=0}) { Text("تصفير العداد") }
+                            Button(onClick={tasbihCount++;prefs(this@MainActivity).edit().putInt("tasbih_count",tasbihCount).apply()}) { Text("تسبيح") }
+                            OutlinedButton(onClick={tasbihCount=0;prefs(this@MainActivity).edit().putInt("tasbih_count",0).apply()}) { Text("تصفير العداد") }
                         }
                         "الأحاديث" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             Text("الأحاديث النبوية الصحيحة",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
-                            Text("سيُعرض الحديث مع مصدره ودرجة صحته والتخريج؛ لن نضيف نصوصًا غير موثقة.",color=Color.White)
+                            Text("مجموعات الحديث الصحيحة مع التخريج والبحث من مصدرها الأصلي.",color=Color.White)
+                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://sunnah.com/bukhari")) )}) { Text("صحيح البخاري") }
+                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://sunnah.com/muslim")) )}) { Text("صحيح مسلم") }
+                            Text("المصدر: Sunnah.com · تُفتح المجموعة الأصلية للتحقق من النص والتخريج.",color=Color(0xFFD5B36A),fontSize=12.sp)
                         }
                         else -> Text("المزيد والإعدادات",fontSize=24.sp,color=Color(0xFFFFD98B))
                     }
