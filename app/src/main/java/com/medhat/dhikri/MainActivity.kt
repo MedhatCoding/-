@@ -287,7 +287,9 @@ class MainActivity:ComponentActivity() {
         val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
         val markers=reminders.mapIndexedNotNull { index,r ->
             if(!r.enabled) return@mapIndexedNotNull null
-            val times=if(r.mode=="daily") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
+            val occursToday=when(r.mode) { "weekly" -> date.dayOfWeek.value==r.dayOfWeek; "monthly" -> date.dayOfMonth==r.dayOfMonth; else -> true }
+            if(!occursToday) return@mapIndexedNotNull null
+            val times=if(r.mode=="daily"||r.mode=="weekly"||r.mode=="monthly") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
                 else ReminderTimeCalculator.occurrencesOnDay(date,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
             times.map { time -> Triple(time.hour*60+time.minute,index,palette[index%palette.size]) }
         }.flatten()
@@ -346,6 +348,10 @@ class MainActivity:ComponentActivity() {
         var endTime by remember { mutableStateOf("23:00") }
         var editingId by remember { mutableStateOf<Int?>(null) }
         var mode by remember { mutableStateOf("interval") }
+        var dayOfWeek by remember { mutableIntStateOf(5) }
+        var dayOfMonth by remember { mutableIntStateOf(1) }
+        var selectedSection by remember { mutableStateOf("الرئيسية") }
+        var tasbihCount by remember { mutableIntStateOf(0) }
         var interval by remember { mutableStateOf("30") }
         var count by remember { mutableStateOf("33") }
         var playbackVolume by remember { mutableFloatStateOf(prefs(this).getInt("playback_volume",80).toFloat()) }
@@ -452,7 +458,20 @@ class MainActivity:ComponentActivity() {
                             Button(onClick={picker.launch(arrayOf("audio/*"))},modifier=Modifier.fillMaxWidth()){Text("اختيار تسجيل من الهاتف")}
                             TimeSelectField("وقت التشغيل",startTime){startTime=it}
                             if(mode=="interval") TimeSelectField("وقت إيقاف التذكير اليومي",endTime){endTime=it}
-                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { FilterChip(selected=mode=="daily",onClick={mode="daily"},label={Text("مرة يوميًا")}); FilterChip(selected=mode=="interval",onClick={mode="interval"},label={Text("تكرار دوري")}) }
+                            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                listOf("interval" to "دوري","daily" to "يومي","weekly" to "أسبوعي","monthly" to "شهري").forEach { (key,label) ->
+                                    FilterChip(selected=mode==key,onClick={mode=key},label={Text(label)})
+                                }
+                            }
+                            if(mode=="weekly") {
+                                Text("يوم التكرار",color=Color.White)
+                                Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    listOf("إث","ثل","أر","خم","جم","سب","أح").forEachIndexed { i,label ->
+                                        FilterChip(selected=dayOfWeek==i+1,onClick={dayOfWeek=i+1},label={Text(label)})
+                                    }
+                                }
+                            }
+                            if(mode=="monthly") OutlinedTextField(dayOfMonth.toString(),{dayOfMonth=(it.filter(Char::isDigit).toIntOrNull()?:1).coerceIn(1,31)},label={Text("يوم الشهر (1–31)")},modifier=Modifier.fillMaxWidth())
                             if(mode=="interval") OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(5)},label={Text("الفاصل بالدقائق")},modifier=Modifier.fillMaxWidth())
                             OutlinedTextField(count,{count=it.filter(Char::isDigit).take(5)},label={Text("عدد مرات تشغيل التسجيل في كل مرة")},modifier=Modifier.fillMaxWidth())
                             Button(onClick={
@@ -467,7 +486,7 @@ class MainActivity:ComponentActivity() {
                                     n==null||n<1->message="حدد عدد مرات التشغيل"
                                     else->{
                                         val id=editingId ?: (System.currentTimeMillis()%2_000_000_000).toInt()
-                                        val r=Reminder(id,phrase.trim(),draftAudio,draftName,startTime,if(mode=="daily")1440 else every!!,n,mode=mode,endTime=if(mode=="daily")startTime else endTime)
+                                        val r=Reminder(id,phrase.trim(),draftAudio,draftName,startTime,if(mode=="interval")every!! else 1440,n,mode=mode,endTime=if(mode=="interval")endTime else startTime,dayOfWeek=dayOfWeek,dayOfMonth=dayOfMonth)
                                         reminders=if(editingId==null) reminders+r else reminders.map { if(it.id==id) r.copy(enabled=it.enabled) else it }
                                         saveReminders(this@MainActivity,reminders)
                                         phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";endTime="23:00";interval="30";count="33";mode="interval";editingId=null
@@ -502,7 +521,7 @@ class MainActivity:ComponentActivity() {
                             Text(if(r.mode=="daily") "يوميًا الساعة ${r.startTime} • تشغيل مرة واحدة يوميًا" else "من ${r.startTime} إلى ${r.endTime} • كل ${r.intervalMinutes} دقيقة",color=Color.White)
                             Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick={editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName;startTime=r.startTime;endTime=r.endTime;mode=r.mode;interval=r.intervalMinutes.toString();count=r.count.toString();message="تم تحميل التذكير للتعديل"}){Text("تعديل")}
+                                TextButton(onClick={editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName;startTime=r.startTime;endTime=r.endTime;mode=r.mode;dayOfWeek=r.dayOfWeek;dayOfMonth=r.dayOfMonth;interval=r.intervalMinutes.toString();count=r.count.toString();message="تم تحميل التذكير للتعديل"}){Text("تعديل")}
                                 TextButton(onClick={Media3PlaybackService.start(this@MainActivity,r.audio,r.text,r.count,prefs(this@MainActivity).getInt("playback_volume",80));message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
                                 TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
                                 TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
@@ -512,6 +531,13 @@ class MainActivity:ComponentActivity() {
                 }
             }
             if(message.isNotBlank())Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(6.dp))
+            NavigationBar(containerColor=Color(0xFF102B21)) {
+                listOf("الرئيسية","القرآن","السبحة","الأحاديث","المزيد").forEach { item ->
+                    NavigationBarItem(selected=selectedSection==item,onClick={selectedSection=item},
+                        icon={Text(when(item){"الرئيسية"->"⌂";"القرآن"->"۞";"السبحة"->"◉";"الأحاديث"->"✦";else->"⋯"},fontSize=18.sp)},
+                        label={Text(item,fontSize=10.sp)},alwaysShowLabel=true)
+                }
+            }
         }
     }
 }
