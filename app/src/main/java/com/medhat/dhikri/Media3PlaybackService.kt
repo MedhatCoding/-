@@ -146,6 +146,7 @@ class Media3PlaybackService : MediaSessionService() {
         when (intent?.action) {
             ACTION_STOP, "stop" -> {
                 playbackQueue.clear()
+                testQueuedRequestCount = 0
                 currentRequest = null
                 currentUri = null
                 player.stop()
@@ -176,9 +177,17 @@ class Media3PlaybackService : MediaSessionService() {
         // A second reminder must never replace an already playing long recording.
         // Queue it and start it only after the current recording and its repeats finish.
         if (currentRequest != null) {
-            playbackQueue.addLast(request)
+            // A long recording can span several repeats of the same alarm.
+            // Keep one pending copy of a reminder rather than growing an unbounded
+            // queue of identical requests while the current recording is still active.
+            val alreadyPending = playbackQueue.any { it.uri == request.uri && it.title == request.title }
+            val alreadyPlaying = currentUri == request.uri && currentTitle == request.title
+            if (!alreadyPending && !alreadyPlaying) playbackQueue.addLast(request)
             testQueuedRequestCount = playbackQueue.size
-            updateForegroundNotification("يوجد تذكير آخر في الانتظار")
+            updateForegroundNotification(
+                if (alreadyPending || alreadyPlaying) "التذكير موجود بالفعل في التشغيل أو الانتظار"
+                else "يوجد تذكير آخر في الانتظار"
+            )
         } else {
             beginRequest(request)
         }
@@ -295,7 +304,9 @@ class Media3PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         mediaSession?.release()
         playbackQueue.clear()
+        testQueuedRequestCount = 0
         currentRequest = null
+        currentUri = null
         player.release()
         mediaSession = null
         super.onDestroy()
