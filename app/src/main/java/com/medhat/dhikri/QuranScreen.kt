@@ -97,7 +97,7 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
     var categories by remember { mutableStateOf<List<HadithCategory>>(emptyList()) }
     var selectedCategory by remember { mutableStateOf("") }
     var hadiths by remember { mutableStateOf<List<HadithItem>>(emptyList()) }
-    var selectedHadith by remember { mutableStateOf<JSONObject?>(null) }
+    var selectedHadith by remember { mutableStateOf<JSONObject?>(null) }\n    var selectedHadithId by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(false) }
@@ -112,6 +112,18 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
             if(selectedCategory.isBlank()) selectedCategory=loaded.firstOrNull()?.id.orEmpty()
             message=""
         } catch(e:Exception) { message="تعذر تحميل التصنيفات. اتصل بالإنترنت أول مرة لفتح الموسوعة." }
+        loading=false
+    }
+
+    LaunchedEffect(selectedHadithId) {
+        if(selectedHadithId.isBlank()) return@LaunchedEffect
+        loading=true
+        try {
+            selectedHadith=withContext(Dispatchers.IO) { fetchHadithDetail(context,selectedHadithId) }
+            message=""
+        } catch(e:Exception) {
+            message="تعذر فتح الحديث. لا توجد نسخة محفوظة منه على هذا الهاتف."
+        }
         loading=false
     }
 
@@ -138,7 +150,7 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
         Text("موسوعة الأحاديث الصحيحة • النص والتخريج والشرح",color=Color.LightGray,fontSize=12.sp)
         if(selectedHadith!=null) {
             val detail=selectedHadith!!
-            TextButton(onClick={selectedHadith=null}) { Text("رجوع إلى قائمة الأحاديث") }
+            TextButton(onClick={selectedHadith=null;selectedHadithId=""}) { Text("رجوع إلى قائمة الأحاديث") }
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 item {
                     Text(detail.optString("title"),color=Color(0xFFFFD98B),fontSize=19.sp,fontWeight=FontWeight.Bold)
@@ -211,10 +223,8 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
                     Card(
                         colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B)),
                         modifier=Modifier.fillMaxWidth().clickable {
-                            loading=true
                             selectedHadith=null
-                            // Details load asynchronously and are cached for offline reading.
-                            query = query
+                            selectedHadithId=item.id
                         }
                     ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
