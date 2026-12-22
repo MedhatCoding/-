@@ -276,6 +276,8 @@ class ReminderPlaybackInstrumentedTest {
 
         Media3PlaybackService.start(context, Uri.fromFile(longFile).toString(), "أذكار الصباح الطويلة", 1, 80)
         Media3PlaybackService.start(context, Uri.fromFile(shortFile).toString(), "التذكير التالي", 1, 80)
+        // Repeated alarm delivery while the same request is pending must not duplicate it.
+        Media3PlaybackService.start(context, Uri.fromFile(shortFile).toString(), "التذكير التالي", 1, 80)
 
         val deadline = System.currentTimeMillis() + 20_000
         while (System.currentTimeMillis() < deadline &&
