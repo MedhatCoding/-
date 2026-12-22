@@ -564,4 +564,3 @@ class MainActivity:ComponentActivity() {
             }
         }
     }
-}
