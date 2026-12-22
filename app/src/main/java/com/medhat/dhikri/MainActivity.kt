@@ -45,7 +45,7 @@ import java.util.Calendar
 import java.time.LocalDate
 
 private const val PREFS = "dhikri_settings"
-data class Reminder(val id:Int,val text:String,val audio:String,val audioName:String,val startTime:String,val intervalMinutes:Int,val count:Int,val enabled:Boolean=true,val mode:String="interval",val endTime:String="23:59")
+data class Reminder(val id:Int,val text:String,val audio:String,val audioName:String,val startTime:String,val intervalMinutes:Int,val count:Int,val enabled:Boolean=true,val mode:String="interval",val endTime:String="23:59",val dayOfWeek:Int=5,val dayOfMonth:Int=1)
 private fun prefs(c:Context)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
 
 private fun readReminders(c:Context):List<Reminder> {
@@ -54,7 +54,7 @@ private fun readReminders(c:Context):List<Reminder> {
         val o=a.getJSONObject(i)
         Reminder(o.getInt("id"),o.optString("text","ذكر"),o.optString("audio",""),o.optString("audioName","تسجيل صوتي"),
             o.optString("startTime","08:00"),o.optInt("intervalMinutes",o.optInt("minutes",30)).coerceAtLeast(1),
-            o.optInt("count",1).coerceAtLeast(1),o.optBoolean("enabled",true),o.optString("mode","interval"),o.optString("endTime","23:59"))
+            o.optInt("count",1).coerceAtLeast(1),o.optBoolean("enabled",true),o.optString("mode","interval"),o.optString("endTime","23:59"),o.optInt("dayOfWeek",5).coerceIn(1,7),o.optInt("dayOfMonth",1).coerceIn(1,31))
     }.getOrNull() }
 }
 private fun saveReminders(c:Context,list:List<Reminder>) {
@@ -63,7 +63,7 @@ private fun saveReminders(c:Context,list:List<Reminder>) {
     (previousIds-currentIds).forEach { ReminderScheduler.cancel(c,it) }
     val a=JSONArray()
     list.forEach { r -> a.put(JSONObject().put("id",r.id).put("text",r.text).put("audio",r.audio).put("audioName",r.audioName)
-        .put("startTime",r.startTime).put("endTime",r.endTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled).put("mode",r.mode)) }
+        .put("startTime",r.startTime).put("endTime",r.endTime).put("intervalMinutes",r.intervalMinutes).put("count",r.count).put("enabled",r.enabled).put("mode",r.mode).put("dayOfWeek",r.dayOfWeek).put("dayOfMonth",r.dayOfMonth)) }
     prefs(c).edit().putString("reminders",a.toString()).apply()
     ReminderScheduler.reschedule(c,list)
 }
@@ -120,6 +120,15 @@ private object ReminderScheduler {
             now,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault()
         )
     }
+private fun nextOccurrence(c:Context,r:Reminder,now:Long):Long {
+        val zone=java.time.ZoneId.systemDefault()
+        return when(r.mode) {
+            "daily" -> ReminderTimeCalculator.nextDaily(now,r.startTime,zone)
+            "weekly" -> ReminderTimeCalculator.nextWeekly(now,r.startTime,r.dayOfWeek,zone)
+            "monthly" -> ReminderTimeCalculator.nextMonthly(now,r.startTime,r.dayOfMonth,zone)
+            else -> intervalNext(c,r,now)
+        }
+    }
     fun reschedule(c:Context,list:List<Reminder>) {
         val am=c.getSystemService(AlarmManager::class.java)
         list.forEach { r ->
@@ -127,12 +136,7 @@ private object ReminderScheduler {
             am.cancel(pi)
             if(prefs(c).getBoolean("active",true) && r.enabled && r.audio.isNotBlank()) {
                 val now=System.currentTimeMillis()
-                val nextAt = if (r.mode == "daily") {
-                    clearIntervalAnchor(c,r.id)
-                    ReminderTimeCalculator.nextDaily(now,r.startTime,java.time.ZoneId.systemDefault())
-                } else {
-                    intervalNext(c,r,now)
-                }
+                val nextAt = nextOccurrence(c,r,now)
                 schedule(c,r.id,reminderIntent(c,r.id),nextAt)
             }
         }
@@ -140,12 +144,7 @@ private object ReminderScheduler {
     fun scheduleNext(c:Context,r:Reminder) {
         if(!prefs(c).getBoolean("active",true)||!r.enabled)return
         val now=System.currentTimeMillis()
-        val nextAt = if (r.mode == "daily") {
-            clearIntervalAnchor(c,r.id)
-            ReminderTimeCalculator.nextDaily(now,r.startTime,java.time.ZoneId.systemDefault())
-        } else {
-            intervalNext(c,r,now)
-        }
+        val nextAt = nextOccurrence(c,r,now)
         schedule(c,r.id,reminderIntent(c,r.id),nextAt)
     }
 }
