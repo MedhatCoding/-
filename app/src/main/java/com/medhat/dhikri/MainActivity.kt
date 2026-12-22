@@ -539,27 +539,14 @@ class MainActivity:ComponentActivity() {
             } else {
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
                     when(selectedSection) {
-                        "القرآن" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Text("القرآن الكريم",fontSize=26.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
-                            Text("قسم المصحف المكتوب والتلاوات الصوتية",color=Color.White)
-                            Text("افتح المصحف المكتوب أو استمع للتلاوات من مصدر قرآني معروف.",color=Color.LightGray)
-                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://quran.com/")) )}) { Text("فتح المصحف المكتوب") }
-                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://quran.com/reciters")) )}) { Text("استماع للتلاوات") }
-                            Text("المصدر: Quran.com",color=Color(0xFFD5B36A),fontSize=12.sp)
-                        }
+                        "القرآن" -> QuranScreen(Modifier.fillMaxSize())
                         "السبحة" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)) {
                             Text("السبحة الإلكترونية",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
                             Text(tasbihCount.toString(),fontSize=56.sp,color=Color.White)
                             Button(onClick={tasbihCount++;prefs(this@MainActivity).edit().putInt("tasbih_count",tasbihCount).apply()}) { Text("تسبيح") }
                             OutlinedButton(onClick={tasbihCount=0;prefs(this@MainActivity).edit().putInt("tasbih_count",0).apply()}) { Text("تصفير العداد") }
                         }
-                        "الأحاديث" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Text("الأحاديث النبوية الصحيحة",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
-                            Text("مجموعات الحديث الصحيحة مع التخريج والبحث من مصدرها الأصلي.",color=Color.White)
-                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://sunnah.com/bukhari")) )}) { Text("صحيح البخاري") }
-                            Button(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://sunnah.com/muslim")) )}) { Text("صحيح مسلم") }
-                            Text("المصدر: Sunnah.com · تُفتح المجموعة الأصلية للتحقق من النص والتخريج.",color=Color(0xFFD5B36A),fontSize=12.sp)
-                        }
+                        "الأحاديث" -> HadithScreen(Modifier.fillMaxSize())
                         else -> Text("المزيد والإعدادات",fontSize=24.sp,color=Color(0xFFFFD98B))
                     }
                 }
