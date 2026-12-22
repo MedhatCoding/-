@@ -393,13 +393,13 @@ class MainActivity:ComponentActivity() {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            DayTimeline(reminders,morning,sleep) { r ->
-                editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
-                startTime=r.startTime;endTime=r.endTime;mode=r.mode
-                interval=r.intervalMinutes.toString();count=r.count.toString()
-                message="تم تحميل التذكير للتعديل. غيّر بياناته ثم احفظ."
-            }
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                item { DayTimeline(reminders,morning,sleep) { r ->
+                    editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
+                    startTime=r.startTime;endTime=r.endTime;mode=r.mode
+                    interval=r.intervalMinutes.toString();count=r.count.toString()
+                    message="تم تحميل التذكير للتعديل."
+                } }
                 item {
                     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
