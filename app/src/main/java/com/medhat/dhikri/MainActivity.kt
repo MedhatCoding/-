@@ -398,6 +398,7 @@ class MainActivity:ComponentActivity() {
                 }
             }
             Spacer(Modifier.height(8.dp))
+            if(selectedSection=="الرئيسية") {
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 item { DayTimeline(reminders,morning,sleep) { r ->
                     editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
@@ -529,6 +530,29 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                 }
+            }
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
+                    when(selectedSection) {
+                        "القرآن" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Text("القرآن الكريم",fontSize=26.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
+                            Text("قسم المصحف المكتوب والتلاوات الصوتية",color=Color.White)
+                            Text("سيتم ربط النص والتلاوات بمصدر موثوق مع فهرس السور والآيات.",color=Color.LightGray)
+                        }
+                        "السبحة" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)) {
+                            Text("السبحة الإلكترونية",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
+                            Text(tasbihCount.toString(),fontSize=56.sp,color=Color.White)
+                            Button(onClick={tasbihCount++}) { Text("تسبيح") }
+                            OutlinedButton(onClick={tasbihCount=0}) { Text("تصفير العداد") }
+                        }
+                        "الأحاديث" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Text("الأحاديث النبوية الصحيحة",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
+                            Text("سيُعرض الحديث مع مصدره ودرجة صحته والتخريج؛ لن نضيف نصوصًا غير موثقة.",color=Color.White)
+                        }
+                        else -> Text("المزيد والإعدادات",fontSize=24.sp,color=Color(0xFFFFD98B))
+                    }
+                }
+            }
             }
             if(message.isNotBlank())Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(6.dp))
             NavigationBar(containerColor=Color(0xFF102B21)) {
