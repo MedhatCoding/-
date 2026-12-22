@@ -284,53 +284,55 @@ class MainActivity:ComponentActivity() {
     }
     @Composable private fun DayTimeline(reminders:List<Reminder>,morning:String,sleep:String,onEdit:(Reminder)->Unit) {
         val date=remember { LocalDate.now() }
-        val width=1000.dp
+        val scroll=rememberScrollState()
         val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
-        val markers=reminders.mapIndexed { index,r ->
+        val markers=reminders.mapIndexedNotNull { index,r ->
+            if(!r.enabled) return@mapIndexedNotNull null
             val times=if(r.mode=="daily") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
                 else ReminderTimeCalculator.occurrencesOnDay(date,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
             times.map { time -> Triple(time.hour*60+time.minute,index,palette[index%palette.size]) }
         }.flatten()
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text("جدول اليوم – 24 ساعة",color=Color(0xFFD5B36A),fontSize=18.sp)
-            Text("نشاط التطبيق العام: من $morning إلى $sleep. كل نقطة تمثل موعد تشغيل؛ الألوان تميز التذكيرات والنقاط المتقاربة تكشف التداخل.",color=Color.White,fontSize=12.sp)
-            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(108.dp)) {
-                Box(Modifier.width(width).height(108.dp)) {
-                    Canvas(Modifier.fillMaxSize().pointerInput(markers,reminders) {
-                        detectTapGestures { tap ->
-                            val nearest=markers.minByOrNull { marker ->
-                                val x=size.width*(marker.first/1440f)
-                                val y=size.height*0.48f-17.dp.toPx()+(marker.second%4)*12.dp.toPx()
-                                val dx=x-tap.x; val dy=y-tap.y
-                                dx*dx+dy*dy
-                            }
-                            if(nearest!=null) onEdit(reminders[nearest.second])
-                        }
-                    }) {
-                        val y=size.height*0.48f
-                        drawLine(Color(0xFF789187),Offset(0f,y),Offset(size.width,y),strokeWidth=3.dp.toPx())
-                        for(hour in 0..24) {
-                            val x=size.width*hour/24f
-                            drawLine(Color(0xFF789187),Offset(x,y-9.dp.toPx()),Offset(x,y+10.dp.toPx()),strokeWidth=1.dp.toPx())
+        val groups=markers.groupBy { it.first }
+        Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
+            Text("جدول اليوم · 24 ساعة",color=Color(0xFFFFD98B),fontSize=19.sp,fontWeight=FontWeight.Bold)
+            Text("اسحب أفقيًا. التدريج كل 15 دقيقة، والنقاط المتجمعة تعني تداخل مواعيد.",color=Color.White,fontSize=12.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(scroll).height(142.dp)) {
+                Box(Modifier.width(1440.dp).fillMaxHeight()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val axisY=size.height*0.67f
+                        drawLine(Color(0xFF789187),Offset(0f,axisY),Offset(size.width,axisY),3.dp.toPx())
+                        for(minute in 0..1440 step 15) {
+                            val x=size.width*minute/1440f
+                            val major=minute%60==0
+                            drawLine(Color(0xFF789187),Offset(x,axisY-(if(major)13 else 5).dp.toPx()),Offset(x,axisY+(if(major)13 else 5).dp.toPx()),if(major)1.5.dp.toPx() else 0.7.dp.toPx())
                         }
                         markers.forEach { marker ->
-                            val x=size.width*(marker.first/1440f)
-                            val lane=marker.second%4
-                            drawCircle(marker.third,5.dp.toPx(),Offset(x, y-17.dp.toPx()+lane*12.dp.toPx()))
+                            val x=size.width*marker.first/1440f
+                            val lane=(groups[marker.first]?.indexOf(marker)?:0).coerceAtMost(4)
+                            val pinY=axisY-25.dp.toPx()-lane*17.dp.toPx()
+                            drawLine(marker.third,Offset(x,pinY+5.dp.toPx()),Offset(x,axisY),2.dp.toPx())
+                            drawCircle(marker.third,7.dp.toPx(),Offset(x,pinY))
+                            drawCircle(Color(0xFF102B21),2.dp.toPx(),Offset(x,pinY))
                         }
                     }
-                    Row(Modifier.align(androidx.compose.ui.Alignment.BottomStart).height(24.dp)) {
-                        for(hour in 0..24) {
-                            Box(Modifier.width(40.dp),contentAlignment=androidx.compose.ui.Alignment.CenterStart) {
-                                Text(if(hour==24)"24" else "%02d".format(hour),fontSize=10.sp,color=Color.LightGray)
-                            }
-                        }
+                    for(hour in 0..24) {
+                        Text(if(hour==24)"24:00" else "%02d:00".format(hour),
+                            Modifier.offset(x=(hour*60).dp,y=116.dp),fontSize=10.sp,color=Color.LightGray)
+                    }
+                    markers.forEach { marker ->
+                        val x=marker.first
+                        val idx=marker.second
+                        Box(Modifier.offset(x=(x-18).coerceAtLeast(0).dp,y=0.dp).width(36.dp).height(105.dp)
+                            .clickable { onEdit(reminders[idx]) })
                     }
                 }
             }
+            groups.toSortedMap().filter { it.value.size>1 }.forEach { (minute,itemsAtTime) ->
+                Text("تداخل عند %02d:%02d · %d تذكيرات".format(minute/60,minute%60,itemsAtTime.size),color=Color(0xFFFFB4AB),fontSize=12.sp)
+            }
             reminders.forEachIndexed { index,r ->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text("●  ${r.text}  •  ${if(r.mode=="daily") r.startTime else "${r.startTime}–${r.endTime} / ${r.intervalMinutes} د"}",color=palette[index%palette.size],fontSize=12.sp)
+                    Text("●  \${r.text}  •  \${r.startTime}",color=palette[index%palette.size],fontSize=12.sp)
                     TextButton(onClick={onEdit(r)}) { Text("تعديل") }
                 }
             }
