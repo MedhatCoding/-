@@ -62,3 +62,5 @@ gradle --no-daemon :app:assembleDebug
 يتضمن فرع `feature/weekly-monthly-navigation-timeline` خطًا زمنيًا أفقيًا بدقة 15 دقيقة، وأنماط تذكير يومية وأسبوعية وشهرية، وناف بار للأقسام. لا تُعد هذه التغييرات إصدارًا نهائيًا قبل نجاح اختبارات Android.
 
 Build validation rerun after Kotlin syntax correction.
+
+Queue regression test now also verifies duplicate alarm coalescing while a long recording is active.
