@@ -175,7 +175,7 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                 val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 var queued = 0
                 adhkarAudioTracks.forEach { track ->
-                    val target = File(audioFolder, track.fileName)
+                    val target = SharedAudioLibrary.localFile(context, track) ?: File(audioFolder, track.fileName)
                     if (!target.exists()) {
                         runCatching {
                             val request = DownloadManager.Request(Uri.parse(track.url))
