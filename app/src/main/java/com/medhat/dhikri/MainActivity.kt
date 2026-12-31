@@ -197,7 +197,7 @@ class MainActivity:ComponentActivity() {
         }
         val scroll=rememberScrollState()
         val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
-        data class Marker(val minute:Int,val index:Int,val color:Color,val endMinute:Int,val title:String)
+        data class Marker(val minute:Int,val index:Int,val color:Color,val endMinute:Int,val title:String,val continuation:Boolean=false,val continuesTomorrow:Boolean=false)
         val durationById=remember(reminders) {
             reminders.associate { reminder ->
                 val duration=runCatching {
@@ -210,19 +210,36 @@ class MainActivity:ComponentActivity() {
                 reminder.id to duration
             }
         }
-        val markers=reminders.mapIndexedNotNull { index,r ->
-            if(!r.enabled) return@mapIndexedNotNull null
-            val occursToday=when(r.mode) { "weekly" -> date.dayOfWeek.value==r.dayOfWeek; "monthly" -> date.dayOfMonth==r.dayOfMonth; else -> true }
-            if(!occursToday) return@mapIndexedNotNull null
-            val times=if(r.mode=="daily"||r.mode=="weekly"||r.mode=="monthly") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
-                else ReminderTimeCalculator.occurrencesOnDay(date,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
-            times.map { time ->
-                val minute=time.hour*60+time.minute
+        val markers=buildList {
+            reminders.forEachIndexed { index,r ->
+                if(!r.enabled) return@forEachIndexed
                 val durationMs=durationById[r.id]
                 val durationMinutes=if(durationMs==null) 0 else kotlin.math.ceil(durationMs.toDouble()*r.count/60000.0).toInt().coerceAtLeast(1)
-                Marker(minute,index,palette[index%palette.size],(minute+durationMinutes).coerceAtMost(1440),r.text)
+                listOf(date.minusDays(1) to true,date to false).forEach { (day,isPreviousDay) ->
+                    val occurs=when(r.mode) {
+                        "weekly" -> day.dayOfWeek.value==r.dayOfWeek
+                        "monthly" -> day.dayOfMonth==r.dayOfMonth
+                        else -> true
+                    }
+                    if(!occurs) return@forEach
+                    val times=if(r.mode=="daily"||r.mode=="weekly"||r.mode=="monthly")
+                        listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
+                    else ReminderTimeCalculator.occurrencesOnDay(day,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
+                    times.forEach { time ->
+                        val minute=time.hour*60+time.minute
+                        val rawEnd=minute+durationMinutes
+                        if(isPreviousDay) {
+                            if(rawEnd>1440) {
+                                val remaining=(rawEnd-1440).coerceAtMost(1440)
+                                add(Marker(0,index,palette[index%palette.size],remaining,"استكمال: "+r.text,continuation=true))
+                            }
+                        } else {
+                            add(Marker(minute,index,palette[index%palette.size],rawEnd.coerceAtMost(1440),r.text,continuesTomorrow=rawEnd>1440))
+                        }
+                    }
+                }
             }
-        }.flatten()
+        }
         val groups=markers.groupBy { it.minute }
         val overlaps=findReminderAudioOverlaps(markers.map { ReminderAudioWindow(reminders[it.index].id,it.title,it.minute,it.endMinute) })
         Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -260,11 +277,20 @@ class MainActivity:ComponentActivity() {
                             Modifier.offset(x=(hour*60).dp,y=116.dp),fontSize=10.sp,color=Color.LightGray)
                     }
                     markers.forEach { marker ->
-                        Box(Modifier.offset(x=(marker.minute-18).coerceAtLeast(0).dp,y=0.dp).width(36.dp).height(105.dp)
-                            .clickable { onEdit(reminders[marker.index]) })
+                        val lane=(groups[marker.minute]?.indexOf(marker)?:0).coerceAtMost(4)
+                        Box(
+                            Modifier.offset(x=(marker.minute-45).coerceAtLeast(0).dp,y=(lane*17).dp)
+                                .width(90.dp).height(105.dp)
+                                .clickable { onEdit(reminders[marker.index]) },
+                            contentAlignment=androidx.compose.ui.Alignment.TopCenter
+                        ) {
+                            Text(marker.title,maxLines=2,fontSize=9.sp,color=marker.color,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        }
                     }
                 }
             }
+            if(markers.any { it.continuation }) Text("تظهر هنا استمرارية التسجيلات التي بدأت في اليوم السابق.",color=Color(0xFF9BC6A4),fontSize=11.sp)
+            if(markers.any { it.continuesTomorrow }) Text("بعض التسجيلات تبدأ اليوم وتستمر بعد منتصف الليل؛ سيظهر الجزء المتبقي في جدول اليوم التالي.",color=Color(0xFFFFD98B),fontSize=11.sp)
             overlaps.take(10).forEach { overlap ->
                 val intervalLabel="تداخل فعلي: "+overlap.first.title+" مع "+overlap.second.title+" من %02d:%02d إلى %02d:%02d".format(
                     overlap.startMinute/60,overlap.startMinute%60,overlap.endMinute/60,overlap.endMinute%60
