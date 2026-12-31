@@ -39,7 +39,7 @@ internal object SharedAudioLibrary {
     fun tracks(context: Context): List<AdhkarAudioTrack> {
         val metadata = runCatching { JSONObject(preferences(context).getString(META_KEY, "{}") ?: "{}") }
             .getOrDefault(JSONObject())
-        return defaults.map { base ->
+        val builtIn = defaults.map { base ->
             val item = metadata.optJSONObject(base.id.toString()) ?: JSONObject()
             base.copy(
                 title = item.optString("title", base.title).ifBlank { base.title },
@@ -49,10 +49,25 @@ internal object SharedAudioLibrary {
                 tasbihVoice = item.optBoolean("tasbihVoice", false)
             )
         }
+        val custom = metadata.keys().asSequence().mapNotNull { key ->
+            val id = key.toIntOrNull() ?: return@mapNotNull null
+            val item = metadata.optJSONObject(key) ?: return@mapNotNull null
+            if (!item.optBoolean("custom", false)) return@mapNotNull null
+            AdhkarAudioTrack(
+                id = id,
+                title = item.optString("title", "تسجيل ذكر مفرد"),
+                category = item.optString("category", "ذكر مفرد"),
+                reciter = item.optString("reciter", "غير محدد"),
+                fileName = item.optString("fileName", "custom_$id.mp3"),
+                replacementPath = item.optString("replacementPath").takeIf { it.isNotBlank() },
+                tasbihVoice = item.optBoolean("tasbihVoice", true)
+            )
+        }.toList()
+        return builtIn + custom
     }
 
     fun saveMetadata(context: Context, id: Int, title: String, reciter: String, category: String, tasbihVoice: Boolean) {
-        require(title.isNotBlank()) { "اسم التسجيل مطلوب" }
+        require(title.isNotBlank()) { "اسم التسجيل مطلوب" }\n        require(tracks(context).any { it.id == id }) { "رقم التسجيل غير معروف" }
         val prefs = preferences(context)
         val metadata = runCatching { JSONObject(prefs.getString(META_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
         val item = metadata.optJSONObject(id.toString()) ?: JSONObject()
@@ -64,7 +79,7 @@ internal object SharedAudioLibrary {
     }
 
     fun replaceAudio(context: Context, id: Int, source: Uri, displayName: String?): File {
-        require(defaults.any { it.id == id }) { "رقم التسجيل غير معروف" }
+        require(tracks(context).any { it.id == id }) { "رقم التسجيل غير معروف" }
         val folder = File(context.filesDir, "shared_adhkar_audio").apply { mkdirs() }
         val extension = displayName?.substringAfterLast('.', "mp3")?.lowercase()
             ?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "mp3"
@@ -80,6 +95,32 @@ internal object SharedAudioLibrary {
         metadata.put(id.toString(), item)
         prefs.edit().putString(META_KEY, metadata.toString()).apply()
         return destination
+    }
+
+    fun addCustomTrack(context: Context, source: Uri, displayName: String?, reciter: String): AdhkarAudioTrack {
+        val prefs = preferences(context)
+        val metadata = runCatching { JSONObject(prefs.getString(META_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val nextId = (metadata.keys().asSequence().mapNotNull { it.toIntOrNull() }.maxOrNull() ?: 999).coerceAtLeast(999) + 1
+        val rawName = displayName?.substringBeforeLast('.', displayName)?.trim().orEmpty().ifBlank { "تسجيل ذكر مفرد" }
+        val extension = displayName?.substringAfterLast('.', "mp3")?.lowercase()
+            ?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "mp3"
+        val folder = File(context.filesDir, "shared_adhkar_audio").apply { mkdirs() }
+        val destination = File(folder, "custom_${nextId}_${System.currentTimeMillis()}.$extension")
+        context.contentResolver.openInputStream(source)?.use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("تعذر قراءة التسجيل المحدد")
+        require(destination.length() > 0L) { "ملف التسجيل فارغ" }
+        val track = JSONObject()
+            .put("custom", true)
+            .put("title", rawName)
+            .put("reciter", reciter.trim().ifBlank { "غير محدد" })
+            .put("category", "ذكر مفرد")
+            .put("fileName", destination.name)
+            .put("replacementPath", destination.absolutePath)
+            .put("tasbihVoice", true)
+        metadata.put(nextId.toString(), track)
+        prefs.edit().putString(META_KEY, metadata.toString()).apply()
+        return AdhkarAudioTrack(nextId, rawName, "ذكر مفرد", reciter.trim().ifBlank { "غير محدد" }, destination.name, destination.absolutePath, true)
     }
 
     fun tasbihTracks(context: Context): List<AdhkarAudioTrack> = tracks(context).filter { it.tasbihVoice }
