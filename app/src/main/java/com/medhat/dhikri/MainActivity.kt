@@ -389,7 +389,6 @@ class MainActivity:ComponentActivity() {
                     )
                 }
             }
-            }
         ) { scaffoldPadding ->
             Column(Modifier.fillMaxSize().padding(scaffoldPadding).background(Brush.verticalGradient(listOf(Color(0xFF09251B),Color(0xFF071710),Color(0xFF102B21)))).padding(14.dp)) {
             Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF174331))) {
