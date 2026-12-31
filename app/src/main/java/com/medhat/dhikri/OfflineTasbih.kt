@@ -14,6 +14,13 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.net.Uri
+import java.io.File
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.AudioAttributes as Media3AudioAttributes
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import android.media.AudioManager
 import android.media.ToneGenerator
 import java.util.Locale
@@ -189,38 +196,92 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
 internal fun TasbihScreen(modifier:Modifier=Modifier) {
     val context=androidx.compose.ui.platform.LocalContext.current
     val prefs=context.getSharedPreferences("dhikri_settings",Context.MODE_PRIVATE)
-    var count by remember { mutableIntStateOf(prefs.getInt("tasbih_count",0)) }
-    var target by remember { mutableIntStateOf(prefs.getInt("tasbih_target",33)) }
+    var count by remember { mutableIntStateOf(prefs.getInt("tasbih_count",0).coerceAtLeast(0)) }
+    var target by remember { mutableIntStateOf(prefs.getInt("tasbih_target",33).coerceIn(1,10000)) }
+    var targetDraft by remember { mutableStateOf(prefs.getInt("tasbih_target",33).toString()) }
     var phrase by remember { mutableStateOf(prefs.getString("tasbih_phrase","سُبْحَانَ اللَّهِ")?:"سُبْحَانَ اللَّهِ") }
+    var customPhrase by remember { mutableStateOf("") }
+    var voiceUri by remember { mutableStateOf(prefs.getString("tasbih_voice_uri","")?:"") }
+    var voiceName by remember { mutableStateOf(prefs.getString("tasbih_voice_name","")?:"") }
+    var speechEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_speech_enabled",true)) }
+    var tapEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_tap_enabled",true)) }
+    var successEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_success_enabled",true)) }
     var spokenDhikr by remember { mutableStateOf<TextToSpeech?>(null) }
+    var voicePlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var tapTone by remember { mutableStateOf<ToneGenerator?>(null) }
+    var successTone by remember { mutableStateOf<ToneGenerator?>(null) }
+    var audioMessage by remember { mutableStateOf("") }
+    val voicePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
+        if(uri!=null) {
+            runCatching {
+                val folder=File(context.filesDir,"tasbih_voice").apply { mkdirs() }
+                val rawName=uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.takeIf { it.isNotBlank() } ?: "dhikr_audio"
+                val safeName=rawName.replace(Regex("[^A-Za-z0-9._-]"),"_")
+                val file=File(folder,System.currentTimeMillis().toString()+"_"+safeName)
+                context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: error("تعذر قراءة التسجيل")
+                voiceUri=Uri.fromFile(file).toString()
+                voiceName=rawName
+                prefs.edit().putString("tasbih_voice_uri",voiceUri).putString("tasbih_voice_name",voiceName).apply()
+                audioMessage="تم حفظ تسجيل الذكر داخل التطبيق، وسيعمل دون إنترنت."
+            }.onFailure { audioMessage="تعذر حفظ التسجيل: "+it.message }
+        }
+    }
     DisposableEffect(context) {
-        val engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val languageResult = spokenDhikr?.setLanguage(Locale("ar"))
-                if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+        val engine=TextToSpeech(context) { status ->
+            if(status==TextToSpeech.SUCCESS) {
+                val result=spokenDhikr?.setLanguage(Locale("ar"))
+                if(result==TextToSpeech.LANG_MISSING_DATA || result==TextToSpeech.LANG_NOT_SUPPORTED) {
                     spokenDhikr?.setLanguage(Locale.getDefault())
                 }
             }
         }
-        spokenDhikr = engine
-        tapTone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 28) }.getOrNull()
+        spokenDhikr=engine
+        val player=ExoPlayer.Builder(context).build()
+        player.setAudioAttributes(
+            Media3AudioAttributes.Builder()
+                .setUsage(C.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build(),
+            true
+        )
+        voicePlayer=player
+        tapTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,28) }.getOrNull()
+        successTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,65) }.getOrNull()
         onDispose {
             spokenDhikr?.stop()
             spokenDhikr?.shutdown()
-            spokenDhikr = null
+            spokenDhikr=null
+            player.release()
+            voicePlayer=null
             tapTone?.release()
-            tapTone = null
+            tapTone=null
+            successTone?.release()
+            successTone=null
         }
     }
-    val choices=listOf("سُبْحَانَ اللَّهِ","الْحَمْدُ لِلَّهِ","اللَّهُ أَكْبَرُ","أَسْتَغْفِرُ اللَّهَ","اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ")
-    Column(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF100D08),Color(0xFF211A0D),Color(0xFF0B0B09)))).padding(14.dp),
+    val choices=listOf(
+        "سُبْحَانَ اللَّهِ",
+        "الْحَمْدُ لِلَّهِ",
+        "اللَّهُ أَكْبَرُ",
+        "أَسْتَغْفِرُ اللَّهَ",
+        "لَا إِلَهَ إِلَّا اللَّهُ",
+        "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ",
+        "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ"
+    )
+    val roundProgress=tasbihProgress(count,target)
+    val roundCount=if(count>0 && count%target==0) target else count%target
+    Column(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF100D08),Color(0xFF211A0D),Color(0xFF0B0B09)))).verticalScroll(rememberScrollState()).padding(14.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("السُّبْحَة",fontSize=25.sp,fontWeight=FontWeight.Bold,color=Color(0xFFF1D18A))
         Text(phrase,fontSize=18.sp,color=Color(0xFFFFE8B5),textAlign=TextAlign.Center)
-        Text(count.toString()+" / "+target,fontSize=34.sp,fontWeight=FontWeight.Bold,color=Color.White)
-        LinearProgressIndicator(progress={ (count%target).toFloat()/target },modifier=Modifier.fillMaxWidth(),color=Color(0xFFD8B66B),trackColor=Color(0xFF51452C))
-        Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
+        Text("$count / $target",fontSize=34.sp,fontWeight=FontWeight.Bold,color=Color.White)
+        LinearProgressIndicator(progress={roundProgress},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD8B66B),trackColor=Color(0xFF51452C))
+        if(count>0 && count%target==0) {
+            Text("اكتمل الهدف! أحسنت.",color=Color(0xFF9BC6A4),fontWeight=FontWeight.Bold)
+        } else {
+            Text("الجولة الحالية: $roundCount من $target",color=Color(0xFFD8B66B),fontSize=12.sp)
+        }
+        Box(Modifier.fillMaxWidth().height(220.dp),contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val c=Offset(size.width/2,size.height/2);val r=size.minDimension*.34f
                 for(i in 0 until 17) {
@@ -234,10 +295,21 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                 .clickable {
                     count++
                     prefs.edit().putInt("tasbih_count",count).apply()
-                    tapTone?.startTone(ToneGenerator.TONE_PROP_BEEP, 45)
-                    spokenDhikr?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "tasbih_dhikr")
-                    if (count % target == 0) {
-                        tapTone?.startTone(ToneGenerator.TONE_PROP_ACK, 420)
+                    if(tapEnabled) tapTone?.startTone(ToneGenerator.TONE_PROP_BEEP,45)
+                    if(speechEnabled) {
+                        if(voiceUri.isNotBlank()) {
+                            voicePlayer?.let { player ->
+                                if(player.playbackState==Player.STATE_ENDED) player.clearMediaItems()
+                                player.addMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
+                                if(player.playbackState==Player.STATE_IDLE || player.playbackState==Player.STATE_ENDED) player.prepare()
+                                player.play()
+                            }
+                        } else {
+                            spokenDhikr?.speak(phrase,TextToSpeech.QUEUE_ADD,null,"tasbih_dhikr_$count")
+                        }
+                    }
+                    if(isTasbihTargetReached(count,target) && successEnabled) {
+                        successTone?.startTone(ToneGenerator.TONE_PROP_ACK,420)
                     }
                 },contentAlignment=Alignment.Center) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
@@ -248,22 +320,56 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         }
         Text("الهدف في الجولة",color=Color(0xFFD8B66B))
         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            listOf(33,100,500,1000).forEach { n -> FilterChip(selected=target==n,onClick={target=n;prefs.edit().putInt("tasbih_target",n).apply()},label={Text(n.toString())}) }
+            listOf(33,100,500,1000).forEach { n ->
+                FilterChip(selected=target==n,onClick={target=n;targetDraft=n.toString();prefs.edit().putInt("tasbih_target",n).apply()},label={Text(n.toString())})
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+            OutlinedTextField(targetDraft,{targetDraft=it.filter(Char::isDigit).take(5)},modifier=Modifier.weight(1f),singleLine=true,label={Text("هدف مخصص (1–10000)")})
+            Button(onClick={
+                val value=targetDraft.toIntOrNull()
+                if(value!=null && value in 1..10000) { target=value;prefs.edit().putInt("tasbih_target",value).apply();audioMessage="تم تحديث الهدف." }
+                else audioMessage="الهدف يجب أن يكون من 1 إلى 10000."
+            }) { Text("تعيين") }
         }
         Text("اختر الذكر",color=Color(0xFFD8B66B))
-        Column(
-            Modifier.fillMaxWidth()
-                .heightIn(max=190.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement=Arrangement.spacedBy(2.dp)
-        ) {
+        Column(Modifier.fillMaxWidth().heightIn(max=190.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             choices.forEach { item ->
-                TextButton(
-                    onClick={phrase=item;prefs.edit().putString("tasbih_phrase",item).apply()},
-                    modifier=Modifier.fillMaxWidth()
-                ) {
+                TextButton(onClick={phrase=item;prefs.edit().putString("tasbih_phrase",item).apply()},modifier=Modifier.fillMaxWidth()) {
                     Text((if(phrase==item)"✓  " else "")+item,color=if(phrase==item)Color(0xFFFFD98B) else Color.White)
                 }
+            }
+        }
+        OutlinedTextField(customPhrase,{customPhrase=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("أضف ذكرًا مخصصًا")})
+        OutlinedButton(onClick={
+            val value=customPhrase.trim()
+            if(value.isNotBlank()) { phrase=value;prefs.edit().putString("tasbih_phrase",value).apply();customPhrase="";audioMessage="تم حفظ الذكر المخصص." }
+        },modifier=Modifier.fillMaxWidth()) { Text("استخدام الذكر المخصص") }
+        Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B)),modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("الصوت",color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Text("نطق الذكر مع كل ضغطة",color=Color.White)
+                    Switch(checked=speechEnabled,onCheckedChange={speechEnabled=it;prefs.edit().putBoolean("tasbih_speech_enabled",it).apply()})
+                }
+                Text(if(voiceUri.isBlank())"النطق الحالي: صوت عربي من محرك الهاتف" else "التسجيل المختار: $voiceName",color=Color(0xFFD8B66B),fontSize=12.sp)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(onClick={voicePicker.launch(arrayOf("audio/*"))},modifier=Modifier.weight(1f)){Text("اختيار صوت قارئ")}
+                    OutlinedButton(onClick={
+                        voiceUri="";voiceName=""
+                        prefs.edit().remove("tasbih_voice_uri").remove("tasbih_voice_name").apply()
+                        audioMessage="تم الرجوع إلى النطق العربي من الهاتف."
+                    }) { Text("النطق الآلي") }
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Text("صوت سبحة هادئ مع كل ضغطة",color=Color.White)
+                    Switch(checked=tapEnabled,onCheckedChange={tapEnabled=it;prefs.edit().putBoolean("tasbih_tap_enabled",it).apply()})
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Text("صوت نجاح عند اكتمال الهدف",color=Color.White)
+                    Switch(checked=successEnabled,onCheckedChange={successEnabled=it;prefs.edit().putBoolean("tasbih_success_enabled",it).apply()})
+                }
+                if(audioMessage.isNotBlank()) Text(audioMessage,color=Color(0xFF9BC6A4),fontSize=12.sp)
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
