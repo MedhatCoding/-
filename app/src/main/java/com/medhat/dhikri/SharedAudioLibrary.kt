@@ -102,7 +102,8 @@ internal object SharedAudioLibrary {
         val prefs = preferences(context)
         val metadata = runCatching { JSONObject(prefs.getString(META_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
         val nextId = (metadata.keys().asSequence().mapNotNull { it.toIntOrNull() }.maxOrNull() ?: 999).coerceAtLeast(999) + 1
-        val sourceName = displayName.orEmpty()\n        val rawName = sourceName.substringBeforeLast('.', sourceName).trim().ifBlank { "تسجيل ذكر مفرد" }
+        val sourceName = displayName.orEmpty()
+        val rawName = sourceName.substringBeforeLast('.', sourceName).trim().ifBlank { "تسجيل ذكر مفرد" }
         val extension = displayName?.substringAfterLast('.', "mp3")?.lowercase()
             ?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "mp3"
         val folder = File(context.filesDir, "shared_adhkar_audio").apply { mkdirs() }
