@@ -542,31 +542,37 @@ class MainActivity:ComponentActivity() {
             }
             }
             if(message.isNotBlank())Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(6.dp))
-            Surface(
+            NavigationBar(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF102B21),
-                shadowElevation = 12.dp,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                containerColor = Color(0xFF102B21),
+                contentColor = Color(0xFFB8D5C1),
+                tonalElevation = 8.dp
             ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    listOf("الرئيسية","القرآن","السبحة","الأحاديث","المكتبة","الإعدادات").forEach { item ->
-                        val selected = selectedSection == item
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) Color(0xFF28543E) else Color.Transparent)
-                                .clickable {
-                                    if (selectedSection != item) navigationHistory.add(selectedSection)
-                                    selectedSection = item
-                                }.padding(vertical = 7.dp),
-                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(when(item) { "الرئيسية" -> "⌂"; "القرآن" -> "۞"; "السبحة" -> "◉"; "الأحاديث" -> "✦"; "المكتبة" -> "▣"; else -> "⚙" },
-                                fontSize = 21.sp, color = if (selected) Color(0xFFFFD98B) else Color(0xFFB8D5C1))
-                            Text(item, fontSize = 10.sp, color = if (selected) Color(0xFFFFD98B) else Color(0xFFB8D5C1),
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-                        }
-                    }
+                listOf(
+                    Triple("الرئيسية", "⌂", "الرئيسية"),
+                    Triple("القرآن", "۞", "القرآن"),
+                    Triple("السبحة", "◉", "السبحة"),
+                    Triple("الأحاديث", "✦", "الأحاديث"),
+                    Triple("المكتبة", "▣", "المكتبة"),
+                    Triple("الإعدادات", "⚙", "المزيد")
+                ).forEach { (destination, glyph, label) ->
+                    NavigationBarItem(
+                        selected = selectedSection == destination,
+                        onClick = {
+                            if (selectedSection != destination) navigationHistory.add(selectedSection)
+                            selectedSection = destination
+                        },
+                        icon = { Text(glyph, fontSize = 20.sp) },
+                        label = { Text(label, fontSize = 9.sp, maxLines = 1) },
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFFFFD98B),
+                            selectedTextColor = Color(0xFFFFD98B),
+                            indicatorColor = Color(0xFF28543E),
+                            unselectedIconColor = Color(0xFFB8D5C1),
+                            unselectedTextColor = Color(0xFFB8D5C1)
+                        )
+                    )
                 }
             }
         }
