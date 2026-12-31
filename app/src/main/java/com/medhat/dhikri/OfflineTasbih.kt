@@ -202,7 +202,7 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     }
     DisposableEffect(Unit) { onDispose { recognizer?.destroy() } }
     if (showVoicePicker) {
-        val voices = remember { SharedAudioLibrary.tasbihTracks(context) }
+        val voices = SharedAudioLibrary.tasbihTracks(context)
         AlertDialog(
             onDismissRequest = { showVoicePicker = false },
             title = { Text("صوت ورد التسبيح") },
@@ -312,7 +312,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         }
     }
     if (showSharedAudioPicker) {
-        val sharedTracks = remember { SharedAudioLibrary.tasbihTracks(context) }
+        val sharedTracks = SharedAudioLibrary.tasbihTracks(context)
         AlertDialog(
             onDismissRequest = { showSharedAudioPicker = false },
             title = { Text("مكتبة التسجيلات المشتركة") },
