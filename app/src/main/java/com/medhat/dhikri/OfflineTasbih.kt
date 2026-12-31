@@ -120,14 +120,14 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
         val s=normalizeTasbihDigits(raw)
         val number=Regex("\\d+").find(s)?.value?.toIntOrNull()
         val spokenNumbers = listOf(
-            "ألف" to 1000, "الف" to 1000, "مليون" to 1000000,
+            "ألف" to 1000, "الف" to 1000,
             "خمسمائة" to 500, "خمس مئة" to 500, "مئتين" to 200, "مائتين" to 200,
             "مائة" to 100, "مئة" to 100, "مية" to 100,
             "تسعين" to 90, "تسعون" to 90, "ثمانين" to 80, "ثمانون" to 80,
             "سبعين" to 70, "سبعون" to 70, "ستين" to 60, "ستون" to 60,
             "خمسين" to 50, "خمسون" to 50, "أربعين" to 40, "أربعون" to 40,
             "ثلاثين" to 30, "ثلاثون" to 30, "عشرين" to 20, "عشرون" to 20,
-            "خمسة عشر" to 15, "عشرة" to 10, "عشر" to 10,
+            "خمسة عشر" to 15, "أربعة عشر" to 14, "ثلاثة عشر" to 13, "اثنا عشر" to 12, "أحد عشر" to 11, "عشرة" to 10, "عشر" to 10,
             "تسعة" to 9, "ثمانية" to 8, "سبعة" to 7, "ستة" to 6,
             "خمسة" to 5, "أربعة" to 4, "ثلاثة" to 3, "اثنين" to 2, "اثنان" to 2, "واحد" to 1
         )
