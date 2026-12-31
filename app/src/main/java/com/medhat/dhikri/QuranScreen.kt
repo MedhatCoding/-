@@ -3,6 +3,13 @@ package com.medhat.dhikri
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -112,6 +119,9 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
     var message by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
     var submittedQuery by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val showSearchOnScroll = rememberShowSearchOnDownScroll(listState)
+    var searchFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         loading=true
@@ -191,16 +201,40 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
                 item { Text("المصدر: موسوعة الأحاديث النبوية HadeethEnc.com • رقم الحديث: ${detail.optString("id")}",color=Color(0xFFD5B36A),fontSize=12.sp) }
             }
         } else {
-            OutlinedTextField(
-                value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),
-                placeholder={Text("ابحث في نص الحديث (3 أحرف على الأقل)")},singleLine=true
-            )
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(enabled=query.trim().length>=3 && !loading,onClick={
-                    submittedQuery=query.trim();searchMode=true;page=1;loading=true;message=""
-                    // Search is performed below in a coroutine-backed effect.
-                }) { Text("بحث") }
-                OutlinedButton(onClick={searchMode=false;query="";submittedQuery="";page=1}) { Text("التصنيفات") }
+            AnimatedVisibility(
+                visible = showSearchOnScroll || searchFocused,
+                enter = fadeIn() + slideInVertically { -it / 3 },
+                exit = fadeOut() + slideOutVertically { -it / 3 }
+            ) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B)), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value=query,onValueChange={query=it},
+                            modifier=Modifier.fillMaxWidth().onFocusChanged { searchFocused=it.isFocused },
+                            placeholder={Text("ابحث في نص الحديث (3 أحرف على الأقل)")},singleLine=true
+                        )
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(enabled=query.trim().length>=3 && !loading,onClick={
+                                submittedQuery=query.trim();searchMode=true;page=1;loading=true;message=""
+                            }) { Text("بحث") }
+                            OutlinedButton(onClick={searchMode=false;query="";submittedQuery="";page=1}) { Text("التصنيفات") }
+                        }
+                        if(!searchMode) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                categories.forEach { category ->
+                                    Surface(
+                                        color=if(selectedCategory==category.id) Color(0xFF9B7A3B) else Color(0xFF17352B),
+                                        shape=RoundedCornerShape(18.dp),
+                                        modifier=Modifier.clickable { selectedCategory=category.id;page=1 }
+                                    ) {
+                                        Text("${category.title} (${category.count})",modifier=Modifier.padding(horizontal=12.dp,vertical=8.dp),
+                                            color=Color.White,fontSize=12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             LaunchedEffect(searchMode,submittedQuery) {
                 if(!searchMode || submittedQuery.length<3) return@LaunchedEffect
@@ -211,23 +245,9 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
                 } catch(e:Exception) { message="تعذر البحث الآن. جرّب الاتصال بالإنترنت." }
                 loading=false
             }
-            if(!searchMode) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    categories.forEach { category ->
-                        Surface(
-                            color=if(selectedCategory==category.id) Color(0xFF9B7A3B) else Color(0xFF17352B),
-                            shape=RoundedCornerShape(18.dp),
-                            modifier=Modifier.clickable { selectedCategory=category.id;page=1 }
-                        ) {
-                            Text("${category.title} (${category.count})",modifier=Modifier.padding(horizontal=12.dp,vertical=8.dp),
-                                color=Color.White,fontSize=12.sp)
-                        }
-                    }
-                }
-            }
             if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank()) Text(message,color=Color(0xFFFFAB91),fontSize=12.sp)
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            LazyColumn(state=listState,modifier=Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 items(hadiths,key={it.id}) { item ->
                     Card(
                         colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B)),
