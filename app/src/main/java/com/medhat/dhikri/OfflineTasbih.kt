@@ -219,8 +219,8 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
     val initialPhrase=prefs.getString("tasbih_phrase","سُبْحَانَ اللَّهِ")?:"سُبْحَانَ اللَّهِ"
     var phrase by remember { mutableStateOf(initialPhrase) }
     var customPhrase by remember { mutableStateOf("") }
-    var voiceUri by remember { mutableStateOf(prefs.getString("tasbih_voice_uri_"+initialPhrase.hashCode(),prefs.getString("tasbih_default_voice_uri",""))?:"") }
-    var voiceName by remember { mutableStateOf(prefs.getString("tasbih_voice_name_"+initialPhrase.hashCode(),prefs.getString("tasbih_default_voice_name",""))?:"") }
+    var voiceUri by remember { mutableStateOf(prefs.getString("tasbih_voice_uri_"+initialPhrase.hashCode(),"")?:"") }
+    var voiceName by remember { mutableStateOf(prefs.getString("tasbih_voice_name_"+initialPhrase.hashCode(),"")?:"") }
     var speechEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_speech_enabled",true)) }
     var tapEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_tap_enabled",true)) }
     var successEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_success_enabled",true)) }
@@ -336,7 +336,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         Text("اختر الذكر",color=Color(0xFFD8B66B))
         Column(Modifier.fillMaxWidth().heightIn(max=190.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             choices.forEach { item ->
-                TextButton(onClick={phrase=item;voiceUri=prefs.getString("tasbih_voice_uri_"+item.hashCode(),prefs.getString("tasbih_default_voice_uri",""))?:"";voiceName=prefs.getString("tasbih_voice_name_"+item.hashCode(),prefs.getString("tasbih_default_voice_name",""))?:"";prefs.edit().putString("tasbih_phrase",item).apply()},modifier=Modifier.fillMaxWidth()) {
+                TextButton(onClick={phrase=item;voiceUri=prefs.getString("tasbih_voice_uri_"+item.hashCode(),"")?:"";voiceName=prefs.getString("tasbih_voice_name_"+item.hashCode(),"")?:"";prefs.edit().putString("tasbih_phrase",item).apply()},modifier=Modifier.fillMaxWidth()) {
                     Text((if(phrase==item)"✓  " else "")+item,color=if(phrase==item)Color(0xFFFFD98B) else Color.White)
                 }
             }
@@ -344,7 +344,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         OutlinedTextField(customPhrase,{customPhrase=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("أضف ذكرًا مخصصًا")})
         OutlinedButton(onClick={
             val value=customPhrase.trim()
-            if(value.isNotBlank()) { phrase=value;voiceUri=prefs.getString("tasbih_voice_uri_"+value.hashCode(),prefs.getString("tasbih_default_voice_uri",""))?:"";voiceName=prefs.getString("tasbih_voice_name_"+value.hashCode(),prefs.getString("tasbih_default_voice_name",""))?:"";prefs.edit().putString("tasbih_phrase",value).apply();customPhrase="";audioMessage="تم حفظ الذكر المخصص." }
+            if(value.isNotBlank()) { phrase=value;voiceUri=prefs.getString("tasbih_voice_uri_"+value.hashCode(),"")?:"";voiceName=prefs.getString("tasbih_voice_name_"+value.hashCode(),"")?:"";prefs.edit().putString("tasbih_phrase",value).apply();customPhrase="";audioMessage="تم حفظ الذكر المخصص." }
         },modifier=Modifier.fillMaxWidth()) { Text("استخدام الذكر المخصص") }
         Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B)),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
