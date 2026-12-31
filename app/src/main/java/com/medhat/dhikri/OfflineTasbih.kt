@@ -8,6 +8,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,10 +103,57 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     var goal by remember { mutableIntStateOf(100) }
     var sessions by remember { mutableStateOf(TasbihPlan.read(context)) }
     var result by remember { mutableStateOf("") }
+    var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    val micPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if(granted) {
+            if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                val sr=SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                recognizer=sr
+                sr.setRecognitionListener(object:RecognitionListener {
+                    override fun onReadyForSpeech(params:android.os.Bundle?) { result="اتكلم الآن..." }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB:Float) {}
+                    override fun onBufferReceived(buffer:ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onError(error:Int) { result="تعذر فهم الكلام. جرّب الكتابة أو أعد المحاولة." }
+                    override fun onResults(results:android.os.Bundle?) {
+                        val spoken=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if(!spoken.isNullOrBlank()) { command=spoken;result="تم تحويل كلامك إلى نص. اضغط تحليل الطلب." }
+                    }
+                    override fun onPartialResults(partialResults:android.os.Bundle?) {}
+                    override fun onEvent(eventType:Int,params:android.os.Bundle?) {}
+                })
+                val speechIntent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG")
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
+                sr.startListening(speechIntent)
+            } else result="التعرف الصوتي المحلي غير متاح على هذا الجهاز؛ استخدم الكتابة دون إنترنت."
+        } else result="لم يتم السماح باستخدام الميكروفون."
+    }
+    DisposableEffect(Unit) { onDispose { recognizer?.destroy() } }
     Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("المساعد الذكي",fontSize=25.sp,fontWeight=FontWeight.Bold,color=Color(0xFFFFD98B))
         Text("مساعد محلي يعمل دون إنترنت لإنشاء جدول ورد التسبيح.",color=Color.White)
         OutlinedTextField(command,{command=it},modifier=Modifier.fillMaxWidth(),minLines=2,label={Text("اكتب طلبك بالعربي")})
+        OutlinedButton(onClick={
+            if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
+                if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                    val sr=SpeechRecognizer.createOnDeviceSpeechRecognizer(context);recognizer?.destroy();recognizer=sr
+                    sr.setRecognitionListener(object:RecognitionListener {
+                        override fun onReadyForSpeech(params:android.os.Bundle?) { result="اتكلم الآن..." }
+                        override fun onBeginningOfSpeech() {}
+                        override fun onRmsChanged(rmsdB:Float) {}
+                        override fun onBufferReceived(buffer:ByteArray?) {}
+                        override fun onEndOfSpeech() {}
+                        override fun onError(error:Int) { result="تعذر فهم الكلام. جرّب مرة أخرى." }
+                        override fun onResults(results:android.os.Bundle?) { results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { command=it;result="تم تحويل كلامك إلى نص. اضغط تحليل الطلب." } }
+                        override fun onPartialResults(partialResults:android.os.Bundle?) {}
+                        override fun onEvent(eventType:Int,params:android.os.Bundle?) {}
+                    })
+                    sr.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG").putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true))
+                } else result="التعرف الصوتي المحلي غير متاح على هذا الجهاز."
+            } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        },modifier=Modifier.fillMaxWidth()){Text("🎙 تحدث بالعربية (دون إنترنت إذا كان مدعومًا)")}
         Button(onClick={
             val s=normalizeTasbihDigits(command)
             val number=Regex("\\d+").find(s)?.value?.toIntOrNull()
