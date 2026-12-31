@@ -119,14 +119,20 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     fun executeCommand(raw:String) {
         val s=normalizeTasbihDigits(raw)
         val number=Regex("\\d+").find(s)?.value?.toIntOrNull()
-        val parsed=number?:when {
-            s.contains("مائة")||s.contains("مية")||s.contains("مئة")->100
-            s.contains("ألف")||s.contains("الف")->1000
-            s.contains("خمسين")->50
-            s.contains("ثلاثين")->30
-            else->null
-        }
-        if(!s.contains("تسبيح") && !s.contains("تسبيحة") && !s.contains("ورد")) {
+        val spokenNumbers = listOf(
+            "ألف" to 1000, "الف" to 1000, "مليون" to 1000000,
+            "خمسمائة" to 500, "خمس مئة" to 500, "مئتين" to 200, "مائتين" to 200,
+            "مائة" to 100, "مئة" to 100, "مية" to 100,
+            "تسعين" to 90, "تسعون" to 90, "ثمانين" to 80, "ثمانون" to 80,
+            "سبعين" to 70, "سبعون" to 70, "ستين" to 60, "ستون" to 60,
+            "خمسين" to 50, "خمسون" to 50, "أربعين" to 40, "أربعون" to 40,
+            "ثلاثين" to 30, "ثلاثون" to 30, "عشرين" to 20, "عشرون" to 20,
+            "خمسة عشر" to 15, "عشرة" to 10, "عشر" to 10,
+            "تسعة" to 9, "ثمانية" to 8, "سبعة" to 7, "ستة" to 6,
+            "خمسة" to 5, "أربعة" to 4, "ثلاثة" to 3, "اثنين" to 2, "اثنان" to 2, "واحد" to 1
+        )
+        val parsed=number ?: spokenNumbers.firstOrNull { s.contains(it.first) }?.second
+        if(!s.contains("تسبيح") && !s.contains("تسبيحة") && !s.contains("تسبيحات") && !s.contains("سبحة") && !s.contains("ورد")) {
             result="المساعد الحالي ينفذ أوامر إنشاء ورد التسبيح. اكتب مثلًا: كل يوم 100 تسبيحة على مدار اليوم."
         } else if(parsed==null||parsed !in 1..10000) {
             result="لم أستطع تحديد العدد. اكتب رقمًا من 1 إلى 10000، مثل: 100 تسبيحة."
@@ -184,8 +190,8 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     }
     DisposableEffect(Unit) { onDispose { recognizer?.destroy() } }
     Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("المساعد الذكي",fontSize=25.sp,fontWeight=FontWeight.Bold,color=Color(0xFFFFD98B))
-        Text("مساعد محلي يعمل دون إنترنت لإنشاء جدول ورد التسبيح.",color=Color.White)
+        Text("مساعد الورد الذكي",fontSize=25.sp,fontWeight=FontWeight.Bold,color=Color(0xFFFFD98B))
+        Text("اكتب أو قل طلبك بالعربية لإنشاء ورد تسبيح يومي موزع بين وقت الاستيقاظ والنوم. تُفهم الأعداد بالأرقام أو بالكلمات.",color=Color.White)
         OutlinedTextField(command,{command=it},modifier=Modifier.fillMaxWidth(),minLines=2,label={Text("اكتب طلبك بالعربي")})
         OutlinedButton(onClick={
             if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) startArabicRecognition()
