@@ -159,14 +159,6 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                                 }) { Text("تشغيل") }
                                 OutlinedButton(onClick = {
                                     val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
-                                    context.getSharedPreferences("dhikri_settings", Context.MODE_PRIVATE).edit()
-                                        .putString("tasbih_default_voice_uri", uri)
-                                        .putString("tasbih_default_voice_name", track.reciter)
-                                        .apply()
-                                    message = "تم تعيين هذا الصوت كصوت افتراضي للسبحة. يمكنك تخصيص صوت مختلف لكل ذكر."
-                                }) { Text("صوت السبحة") }
-                                OutlinedButton(onClick = {
-                                    val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
                                     onUseForReminder(uri, track.title + " - " + track.reciter)
                                     message = "تم اختيار التسجيل للتذكير. ارجع للرئيسية لحفظ موعده."
                                 }) { Text("للتذكير") }
