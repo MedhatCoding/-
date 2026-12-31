@@ -97,7 +97,7 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Text("متاح 10 قرّاء. يمكنك تنزيل السورة المختارة للاستماع إليها دون إنترنت.", color = Color.LightGray, fontSize = 11.sp)
+            Text("متاح 11 قارئًا. يمكنك تنزيل السورة المختارة للاستماع إليها دون إنترنت.", color = Color.LightGray, fontSize = 11.sp)
             if (search.isBlank()) {
                 OutlinedButton(
                     onClick = {
