@@ -16,6 +16,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class QuranAyah(val surah:Int,val ayah:Int,val text:String)
 
@@ -62,6 +66,7 @@ private fun loadQuranAyat(context: android.content.Context): List<QuranAyah> {
 @Composable
 internal fun QuranScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val ayat = remember { runCatching { loadQuranAyat(context) }.getOrNull().orEmpty() }
     var selectedSurah by remember { mutableIntStateOf(1) }
     var search by remember { mutableStateOf("") }
@@ -126,8 +131,18 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                                         Text("${quranAyahCounts[surahNumber - 1]} آية", color = Color.LightGray, fontSize = 12.sp)
                                         TextButton(onClick = {
                                             playingSurah = surahNumber
-                                            val playlist = QuranAudioCatalog.surahAudioUrls(context, selectedReciter, surahNumber)
-                                            Media3PlaybackService.startPlaylist(context, playlist, "سورة ${quranSurahNames[surahNumber - 1]} • ${selectedReciter.nameAr}", 80)
+                                            downloadMessage = "جاري تجهيز تلاوة السورة كاملة..."
+                                            scope.launch {
+                                                val playlist = withContext(Dispatchers.IO) {
+                                                    QuranAudioCatalog.surahAudioUrls(context, selectedReciter, surahNumber)
+                                                }
+                                                runCatching {
+                                                    Media3PlaybackService.startPlaylist(
+                                                        context, playlist,
+                                                        "سورة ${quranSurahNames[surahNumber - 1]} • ${selectedReciter.nameAr}", 80
+                                                    )
+                                                }.onFailure { downloadMessage = "تعذر بدء التلاوة: ${it.message ?: "خطأ في التشغيل"}" }
+                                            }
                                         }) { Text(if (playingSurah == surahNumber) "▶ تشغيل السورة" else "▶ استماع للسورة كاملة") }
                                     }
                                 } else {
