@@ -228,7 +228,7 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                                     message = if (localFile.exists()) "بدأ تشغيل النسخة المحفوظة" else "بدأ التشغيل عبر الإنترنت"
                                 }) { Text("استماع ومراجعة") }
                                 OutlinedButton(onClick = {
-                                    val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
+                                    val uri = SharedAudioLibrary.audioUri(context, track)
                                     onUseForReminder(uri, track.title + " - " + track.reciter)
                                     message = "تم اختيار التسجيل للتذكير. ارجع للرئيسية لحفظ موعده."
                                 }) { Text("للتذكير") }
