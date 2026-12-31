@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.Instant
@@ -306,6 +307,35 @@ class ReminderPlaybackInstrumentedTest {
         context.stopService(Intent(context, Media3PlaybackService::class.java))
         longFile.delete()
         shortFile.delete()
+    }
+
+    @Test
+    fun tasbihProgressMarksTheExactTargetAsComplete() {
+        assertEquals(0f, tasbihProgress(0, 33), 0.0001f)
+        assertEquals(1f, tasbihProgress(33, 33), 0.0001f)
+        assertEquals(1f, tasbihProgress(66, 33), 0.0001f)
+        assertEquals(1f / 33f, tasbihProgress(34, 33), 0.0001f)
+        assertTrue(isTasbihTargetReached(33, 33))
+        assertTrue(isTasbihTargetReached(66, 33))
+        assertTrue(!isTasbihTargetReached(34, 33))
+        assertTrue(!isTasbihTargetReached(0, 33))
+    }
+
+    @Test
+    fun timelineDetectsRealAudioDurationOverlapEvenWhenStartTimesDiffer() {
+        val first = ReminderAudioWindow(1, "أذكار الصباح", 8 * 60, 8 * 60 + 45)
+        val second = ReminderAudioWindow(2, "الاستغفار", 8 * 60 + 20, 8 * 60 + 30)
+        val overlaps = findReminderAudioOverlaps(listOf(first, second))
+        assertEquals(1, overlaps.size)
+        assertEquals(8 * 60 + 20, overlaps.single().startMinute)
+        assertEquals(8 * 60 + 30, overlaps.single().endMinute)
+    }
+
+    @Test
+    fun timelineDoesNotTreatTouchingAudioWindowsAsOverlap() {
+        val first = ReminderAudioWindow(1, "الأول", 480, 510)
+        val second = ReminderAudioWindow(2, "الثاني", 510, 540)
+        assertTrue(findReminderAudioOverlaps(listOf(first, second)).isEmpty())
     }
 
     private fun writeSilentWav(file: File, durationSeconds: Int) {
