@@ -563,8 +563,8 @@ class MainActivity:ComponentActivity() {
                             selectedSection = destination
                         },
                         icon = { Text(glyph, fontSize = 20.sp) },
-                        label = { Text(label, fontSize = 9.sp, maxLines = 1) },
-                        alwaysShowLabel = true,
+                        label = { Text(label, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold) },
+                        alwaysShowLabel = false,
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFFFFD98B),
                             selectedTextColor = Color(0xFFFFD98B),
