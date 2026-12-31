@@ -50,14 +50,17 @@ class SharedAudioLibraryInstrumentedTest {
     fun replacementAudioIsCopiedIntoPrivateSharedLibrary() {
         val source = File(context.cacheDir, "shared-audio-source.mp3")
         source.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
-        val saved = SharedAudioLibrary.replaceAudio(context, 11, Uri.fromFile(source), source.name)
         val track = SharedAudioLibrary.tracks(context).first { it.id == 11 }
-        val local = SharedAudioLibrary.localFile(context, track)
+        val stableReference = SharedAudioLibrary.audioUri(context, track)
+        val saved = SharedAudioLibrary.replaceAudio(context, 11, Uri.fromFile(source), source.name)
+        val updatedTrack = SharedAudioLibrary.tracks(context).first { it.id == 11 }
+        val local = SharedAudioLibrary.localFile(context, updatedTrack)
 
         assertTrue(saved.isFile)
         assertEquals(source.length(), saved.length())
         assertEquals(saved.absolutePath, local?.absolutePath)
-        assertTrue(SharedAudioLibrary.audioUri(context, track).startsWith("file:"))
+        assertTrue(stableReference.startsWith("dhikri-audio://track/"))
+        assertEquals(saved.absolutePath, SharedAudioLibrary.resolveUri(context, stableReference).path)
         source.delete()
     }
 }
