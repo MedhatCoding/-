@@ -98,14 +98,16 @@ jobs:
           note: "GitHub Actions build ${{ github.sha }}"
 
       - name: Publish Appetize preview link
-        if: always() && steps.appetize.outputs.publicKey != ''
+        if: success()
         env:
-          APPETIZE_PUBLIC_KEY: ${{ steps.appetize.outputs.publicKey }}
-          SAVED_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+          APPETIZE_BUILD_ID: ${{ steps.appetize.outputs.publicKey }}
         run: |
-          echo "## Appetize preview" >> "$GITHUB_STEP_SUMMARY"
-          echo "Open the Android preview in your browser: https://appetize.io/app/$APPETIZE_PUBLIC_KEY" >> "$GITHUB_STEP_SUMMARY"
-          if [ -z "$SAVED_PUBLIC_KEY" ]; then
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "First upload: add the output key above as the GitHub Actions secret APPETIZE_PUBLIC_KEY so future builds update this same app." >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$APPETIZE_BUILD_ID" ]; then
+            echo "Appetize upload succeeded but returned no build identifier." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
+          echo "## Appetize preview" >> "$GITHUB_STEP_SUMMARY"
+          echo "Open the Android preview in your browser: https://appetize.io/app/$APPETIZE_BUILD_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Build identifier (save as GitHub Actions secret APPETIZE_PUBLIC_KEY to update this same app in future builds):" >> "$GITHUB_STEP_SUMMARY"
+          echo "$APPETIZE_BUILD_ID" >> "$GITHUB_STEP_SUMMARY"
