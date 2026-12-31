@@ -199,7 +199,7 @@ class MainActivity:ComponentActivity() {
                 val duration=runCatching {
                     val retriever=MediaMetadataRetriever()
                     try {
-                        retriever.setDataSource(context,Uri.parse(reminder.audio))
+                        retriever.setDataSource(context,SharedAudioLibrary.resolveUri(context,reminder.audio))
                         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                     } finally { retriever.release() }
                 }.getOrNull()
