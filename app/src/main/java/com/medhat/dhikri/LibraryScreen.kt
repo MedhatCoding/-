@@ -72,7 +72,7 @@ internal fun LibraryScreen(
             }
         }
         when (section) {
-            "التسجيلات" -> AdhkarLibraryScreen(Modifier.weight(1f), onUseForReminder)
+            "التسجيلات" -> AdhkarLibraryScreen(Modifier.weight(1f), onUseForReminder, initialMode = "التسجيلات")
             "تنزيلات القرآن" -> QuranDownloadsLibrary(Modifier.weight(1f))
             else -> DhikrVoiceAssignmentLibrary(Modifier.weight(1f))
         }
