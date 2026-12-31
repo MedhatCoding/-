@@ -3,6 +3,7 @@ package com.medhat.dhikri
 import android.app.*
 import android.content.*
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
 import android.media.AudioManager
 import android.media.AudioAttributes
 import android.net.Uri
@@ -283,21 +284,41 @@ class MainActivity:ComponentActivity() {
         OutlinedButton(onClick={ TimePickerDialog(context,{_,hour,minute->onValue(String.format("%02d:%02d",hour,minute))},parsed.first,parsed.second,true).show() },modifier=Modifier.fillMaxWidth()) { Text("$label: $value") }
     }
     @Composable private fun DayTimeline(reminders:List<Reminder>,morning:String,sleep:String,onEdit:(Reminder)->Unit) {
+        val context=LocalContext.current
         val date=remember { LocalDate.now() }
         val scroll=rememberScrollState()
         val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
+        data class Marker(val minute:Int,val index:Int,val color:Color,val endMinute:Int,val title:String)
+        val durationById=remember(reminders) {
+            reminders.associate { reminder ->
+                val duration=runCatching {
+                    val retriever=MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context,Uri.parse(reminder.audio))
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    } finally { retriever.release() }
+                }.getOrNull()
+                reminder.id to duration
+            }
+        }
         val markers=reminders.mapIndexedNotNull { index,r ->
             if(!r.enabled) return@mapIndexedNotNull null
             val occursToday=when(r.mode) { "weekly" -> date.dayOfWeek.value==r.dayOfWeek; "monthly" -> date.dayOfMonth==r.dayOfMonth; else -> true }
             if(!occursToday) return@mapIndexedNotNull null
             val times=if(r.mode=="daily"||r.mode=="weekly"||r.mode=="monthly") listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
                 else ReminderTimeCalculator.occurrencesOnDay(date,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
-            times.map { time -> Triple(time.hour*60+time.minute,index,palette[index%palette.size]) }
+            times.map { time ->
+                val minute=time.hour*60+time.minute
+                val durationMs=durationById[r.id]
+                val durationMinutes=if(durationMs==null) 1 else kotlin.math.ceil(durationMs.toDouble()*r.count/60000.0).toInt().coerceAtLeast(1)
+                Marker(minute,index,palette[index%palette.size],(minute+durationMinutes).coerceAtMost(1440),r.text)
+            }
         }.flatten()
-        val groups=markers.groupBy { it.first }
+        val groups=markers.groupBy { it.minute }
+        val overlaps=findReminderAudioOverlaps(markers.map { ReminderAudioWindow(reminders[it.index].id,it.title,it.minute,it.endMinute) })
         Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
             Text("جدول اليوم · 24 ساعة",color=Color(0xFFFFD98B),fontSize=19.sp,fontWeight=FontWeight.Bold)
-            Text("اسحب أفقيًا. التدريج كل 15 دقيقة، والنقاط المتجمعة تعني تداخل مواعيد.",color=Color.White,fontSize=12.sp)
+            Text("اسحب أفقيًا. الخط الملون يوضح مدة التسجيل مع عدد مرات تشغيله، والأحمر يوضح التداخل الفعلي.",color=Color.White,fontSize=12.sp)
             Row(Modifier.fillMaxWidth().horizontalScroll(scroll).height(142.dp)) {
                 Box(Modifier.width(1440.dp).fillMaxHeight()) {
                     Canvas(Modifier.fillMaxSize()) {
@@ -309,11 +330,19 @@ class MainActivity:ComponentActivity() {
                             drawLine(Color(0xFF789187),Offset(x,axisY-(if(major)13 else 5).dp.toPx()),Offset(x,axisY+(if(major)13 else 5).dp.toPx()),if(major)1.5.dp.toPx() else 0.7.dp.toPx())
                         }
                         markers.forEach { marker ->
-                            val x=size.width*marker.first/1440f
-                            val lane=(groups[marker.first]?.indexOf(marker)?:0).coerceAtMost(4)
+                            if(marker.endMinute>marker.minute) {
+                                drawLine(marker.color.copy(alpha=.45f),Offset(size.width*marker.minute/1440f,axisY+9.dp.toPx()),Offset(size.width*marker.endMinute/1440f,axisY+9.dp.toPx()),5.dp.toPx())
+                            }
+                        }
+                        overlaps.forEach { overlap ->
+                            drawLine(Color(0xFFFF6B63),Offset(size.width*overlap.startMinute/1440f,axisY+17.dp.toPx()),Offset(size.width*overlap.endMinute/1440f,axisY+17.dp.toPx()),5.dp.toPx())
+                        }
+                        markers.forEach { marker ->
+                            val x=size.width*marker.minute/1440f
+                            val lane=(groups[marker.minute]?.indexOf(marker)?:0).coerceAtMost(4)
                             val pinY=axisY-25.dp.toPx()-lane*17.dp.toPx()
-                            drawLine(marker.third,Offset(x,pinY+5.dp.toPx()),Offset(x,axisY),2.dp.toPx())
-                            drawCircle(marker.third,7.dp.toPx(),Offset(x,pinY))
+                            drawLine(marker.color,Offset(x,pinY+5.dp.toPx()),Offset(x,axisY),2.dp.toPx())
+                            drawCircle(marker.color,7.dp.toPx(),Offset(x,pinY))
                             drawCircle(Color(0xFF102B21),2.dp.toPx(),Offset(x,pinY))
                         }
                     }
@@ -322,25 +351,25 @@ class MainActivity:ComponentActivity() {
                             Modifier.offset(x=(hour*60).dp,y=116.dp),fontSize=10.sp,color=Color.LightGray)
                     }
                     markers.forEach { marker ->
-                        val x=marker.first
-                        val idx=marker.second
-                        Box(Modifier.offset(x=(x-18).coerceAtLeast(0).dp,y=0.dp).width(36.dp).height(105.dp)
-                            .clickable { onEdit(reminders[idx]) })
+                        Box(Modifier.offset(x=(marker.minute-18).coerceAtLeast(0).dp,y=0.dp).width(36.dp).height(105.dp)
+                            .clickable { onEdit(reminders[marker.index]) })
                     }
                 }
             }
-            groups.toSortedMap().filter { it.value.size>1 }.forEach { (minute,itemsAtTime) ->
-                Text("تداخل عند %02d:%02d · %d تذكيرات".format(minute/60,minute%60,itemsAtTime.size),color=Color(0xFFFFB4AB),fontSize=12.sp)
+            overlaps.take(10).forEach { overlap ->
+                val intervalLabel="تداخل فعلي: "+overlap.first.title+" مع "+overlap.second.title+" من %02d:%02d إلى %02d:%02d".format(
+                    overlap.startMinute/60,overlap.startMinute%60,overlap.endMinute/60,overlap.endMinute%60
+                )
+                Text(intervalLabel,color=Color(0xFFFFB4AB),fontSize=12.sp)
             }
             reminders.forEachIndexed { index,r ->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text("●  \${r.text}  •  \${r.startTime}",color=palette[index%palette.size],fontSize=12.sp)
+                    Text("●  "+r.text+"  •  "+r.startTime,color=palette[index%palette.size],fontSize=12.sp)
                     TextButton(onClick={onEdit(r)}) { Text("تعديل") }
                 }
             }
         }
     }
-
     @Composable private fun AppScreen() {
         var phrase by remember { mutableStateOf("سُبْحَانَ اللَّهِ") }
         var draftAudio by remember { mutableStateOf("") }
@@ -408,7 +437,7 @@ class MainActivity:ComponentActivity() {
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 item { DayTimeline(reminders,morning,sleep) { r ->
                     editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
-                    startTime=r.startTime;endTime=r.endTime;mode=r.mode
+                    startTime=r.startTime;endTime=r.endTime;mode=r.mode;dayOfWeek=r.dayOfWeek;dayOfMonth=r.dayOfMonth
                     interval=r.intervalMinutes.toString();count=r.count.toString()
                     message="تم تحميل التذكير للتعديل."
                 } }
