@@ -173,103 +173,6 @@ class AudioActionReceiver:BroadcastReceiver() {
         if(Build.VERSION.SDK_INT>=26)context.startForegroundService(i) else context.startService(i)
     }
 }
-class AudioService:Service() {
-    private var player:MediaPlayer?=null
-    private var remaining=1
-    private var paused=false
-    private var currentTitle="ذكر"
-    override fun onBind(intent:Intent?):IBinder?=null
-    override fun onCreate() {
-        super.onCreate()
-        if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("audio","تشغيل الأذكار",NotificationManager.IMPORTANCE_LOW))
-    }
-    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
-        when(intent?.action) {
-            "pause" -> {
-                if(player != null && !paused) {
-                    player?.pause()
-                    paused=true
-                    showNotification("متوقف مؤقتًا")
-                }
-            }
-            "resume" -> {
-                if(player != null && paused) {
-                    player?.start()
-                    paused=false
-                    showNotification("جاري التشغيل")
-                }
-            }
-            "stop" -> { stopPlayback();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf() }
-            else -> {
-                val audio=intent?.getStringExtra("audio")?:return START_NOT_STICKY
-                currentTitle=intent.getStringExtra("title")?:"ذكر";remaining=intent.getIntExtra("count",1).coerceAtLeast(1);paused=false
-                resetPlaybackTestState()
-                startForeground(41,buildNotification("جاري التشغيل"));playOne(audio)
-            }
-        }
-        return START_NOT_STICKY
-    }
-    private fun actionPending(action:String,code:Int)=PendingIntent.getBroadcast(this,code,Intent(this,AudioActionReceiver::class.java).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    private fun buildNotification(status:String):Notification {
-        val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,"audio") else Notification.Builder(this)
-        b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(currentTitle).setContentText(status).setOngoing(status!="اكتمل")
-        // Keep both transport controls visible on the notification at all times.
-        // The service safely ignores an action that does not match the current state.
-        b.addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause,"إيقاف مؤقت",actionPending("pause",42)).build())
-        b.addAction(Notification.Action.Builder(android.R.drawable.ic_media_play,"استئناف",actionPending("resume",43)).build())
-        b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"إيقاف",actionPending("stop",44)).build())
-        return b.build()
-    }
-    private fun showNotification(status:String){getSystemService(NotificationManager::class.java).notify(41,buildNotification(status))}
-    private fun playOne(audio:String) {
-        runCatching {
-            player?.release()
-            player=MediaPlayer().apply {
-                setWakeMode(this@AudioService, PowerManager.PARTIAL_WAKE_LOCK)
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                @Suppress("DEPRECATION")
-                setAudioStreamType(AudioManager.STREAM_ALARM)
-                val volume=(prefs(this@AudioService).getInt("playback_volume",80).coerceIn(0,100)/100f)
-                setVolume(volume,volume)
-                setDataSource(this@AudioService,Uri.parse(audio))
-                setOnCompletionListener { testPlayCompletedCount++; remaining--;if(remaining>0)playOne(audio) else {showNotification("اكتمل");stopForeground(STOP_FOREGROUND_DETACH);stopSelf()} }
-                setOnErrorListener { _,what,extra->
-                    testLastPlaybackError="MediaPlayer error $what/$extra"
-                    showNotification("تعذر تشغيل التسجيل ($what/$extra)")
-                    stopPlayback()
-                    stopForeground(STOP_FOREGROUND_DETACH)
-                    stopSelf()
-                    true
-                }
-                prepare();start()
-            }
-            testPlayStartedCount++
-            showNotification("متبقي: $remaining")
-        }.onFailure { error ->
-            testLastPlaybackError=error.message ?: error.javaClass.simpleName
-            showNotification("فشل تشغيل الصوت: "+(error.message ?: "خطأ غير معروف"))
-            stopPlayback()
-            stopForeground(STOP_FOREGROUND_DETACH)
-            stopSelf()
-        }
-    }
-    private fun stopPlayback(){player?.let { runCatching{it.stop()};runCatching{it.release()} };player=null}
-    override fun onDestroy(){stopPlayback();super.onDestroy()}
-    companion object {
-        @Volatile var testPlayStartedCount=0
-            private set
-        @Volatile var testPlayCompletedCount=0
-            private set
-        @Volatile var testLastPlaybackError:String?=null
-            private set
-        fun resetPlaybackTestState() { testPlayStartedCount=0;testPlayCompletedCount=0;testLastPlaybackError=null }
-        fun start(c:Context,uri:String,title:String,count:Int) {
-            val i=Intent(c,AudioService::class.java).putExtra("audio",uri).putExtra("title",title).putExtra("count",count)
-            if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i) else c.startService(i)
-        }
-    }
-}
-
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -285,7 +188,13 @@ class MainActivity:ComponentActivity() {
     }
     @Composable private fun DayTimeline(reminders:List<Reminder>,morning:String,sleep:String,onEdit:(Reminder)->Unit) {
         val context=LocalContext.current
-        val date=remember { LocalDate.now() }
+        var date by remember { mutableStateOf(LocalDate.now()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                date = LocalDate.now()
+            }
+        }
         val scroll=rememberScrollState()
         val palette=listOf(Color(0xFFD5B36A),Color(0xFF80CBC4),Color(0xFFCE93D8),Color(0xFFFFAB91),Color(0xFF90CAF9),Color(0xFFAED581))
         data class Marker(val minute:Int,val index:Int,val color:Color,val endMinute:Int,val title:String)
