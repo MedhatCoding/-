@@ -83,8 +83,15 @@ private fun fetchHadithDetail(context:Context,id:String):JSONObject {
 }
 
 private fun searchHadith(context:Context,phrase:String):List<HadithItem> {
-    val encoded=URLEncoder.encode(phrase,"UTF-8")
-    val array=JSONArray(hadeethGet("/hadeeths/search/?phrase=$encoded&language=ar"))
+    val cache=hadithCache(context)
+    val normalized=phrase.trim().replace(Regex("\\s+")," ")
+    val key="search_"+normalized.hashCode()
+    val encoded=URLEncoder.encode(normalized,"UTF-8")
+    val json=runCatching {
+        hadeethGet("/hadeeths/search/?phrase=$encoded&language=ar")
+            .also { cache.edit().putString(key,it).apply() }
+    }.getOrElse { cache.getString(key,null) ?: throw it }
+    val array=JSONArray(json)
     return (0 until array.length()).map { i ->
         val o=array.getJSONObject(i)
         HadithItem(o.getString("id"),o.optString("title","حديث"),o.optString("hadith_text",""))
