@@ -68,7 +68,9 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
     var reciter by remember { mutableStateOf("ar.alafasy") }
     var reciterMenu by remember { mutableStateOf(false) }
     var playingAyah by remember { mutableIntStateOf(-1) }
-    val reciters = listOf("ar.alafasy" to "مشاري العفاسي", "ar.abdulbasitmurattal" to "عبدالباسط عبدالصمد", "ar.abdurrahmaansudais" to "عبدالرحمن السديس")
+    var downloadMessage by remember { mutableStateOf("") }
+    val reciters = QuranAudioCatalog.reciters
+    val selectedReciter = reciters.firstOrNull { it.id == reciter } ?: reciters.first()
     val filtered = remember(ayat, selectedSurah, search) {
         if (search.isBlank()) ayat.filter { it.surah == selectedSurah }
         else ayat.filter { it.text.contains(search.trim(), ignoreCase = false) }
@@ -84,13 +86,38 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("القارئ", color = Color(0xFFD5B36A))
                 Box {
-                    OutlinedButton(onClick = { reciterMenu = true }) { Text(reciters.first { it.first == reciter }.second) }
+                    OutlinedButton(onClick = { reciterMenu = true }) { Text(selectedReciter.nameAr) }
                     DropdownMenu(expanded = reciterMenu, onDismissRequest = { reciterMenu = false }) {
-                        reciters.forEach { (id, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { reciter = id; reciterMenu = false }) }
+                        reciters.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.nameAr) },
+                                onClick = { reciter = item.id; reciterMenu = false; downloadMessage = "" }
+                            )
+                        }
                     }
                 }
             }
-            Text("التلاوة الصوتية تحتاج اتصالًا بالإنترنت. اختر آية واضغط استماع.", color = Color.LightGray, fontSize = 11.sp)
+            Text("متاح 10 قرّاء. يمكنك تنزيل السورة المختارة للاستماع إليها دون إنترنت.", color = Color.LightGray, fontSize = 11.sp)
+            if (search.isBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        val firstGlobalAyah = firstAyahBySurah[selectedSurah] + 1
+                        val queued = QuranAudioCatalog.enqueueSurah(
+                            context, selectedReciter, selectedSurah, firstGlobalAyah,
+                            quranAyahCounts[selectedSurah - 1], quranSurahNames[selectedSurah - 1]
+                        )
+                        downloadMessage = if (queued == 0) {
+                            "السورة موجودة بالفعل في التنزيلات أو يجري تنزيلها."
+                        } else {
+                            "بدأ تنزيل $queued آية للقارئ ${selectedReciter.nameAr}. يمكنك متابعة التنزيل من إشعارات الهاتف."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("تنزيل سورة ${quranSurahNames[selectedSurah - 1]} دون إنترنت") }
+                if (downloadMessage.isNotBlank()) {
+                    Text(downloadMessage, color = Color(0xFF9BC6A4), fontSize = 12.sp)
+                }
+            }
             OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث في آيات القرآن") })
             if (search.isBlank()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -112,8 +139,14 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                                 Text("${quranSurahNames[verse.surah - 1]} • آية ${verse.ayah}", color = Color(0xFF9BC6A4), fontSize = 12.sp)
                                 TextButton(onClick = {
                                     playingAyah = globalAyah
-                                    val url = "https://cdn.islamic.network/quran/audio/128/$reciter/$globalAyah.mp3"
-                                    Media3PlaybackService.start(context, url, "سورة ${quranSurahNames[verse.surah - 1]} - آية ${verse.ayah}", 1, 80)
+                                    val localAudio = QuranAudioCatalog.localAyahIfDownloaded(context, selectedReciter, verse.surah, verse.ayah)
+                                    val audioUrl = localAudio?.toString()
+                                        ?: QuranAudioCatalog.ayahUrl(selectedReciter, globalAyah)
+                                    Media3PlaybackService.start(
+                                        context, audioUrl,
+                                        "سورة ${quranSurahNames[verse.surah - 1]} - آية ${verse.ayah} • ${selectedReciter.nameAr}",
+                                        1, 80
+                                    )
                                 }) { Text(if (playingAyah == globalAyah) "▶ استماع" else "استماع") }
                             }
                         }
