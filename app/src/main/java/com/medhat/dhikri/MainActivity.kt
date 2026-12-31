@@ -310,7 +310,7 @@ class MainActivity:ComponentActivity() {
             times.map { time ->
                 val minute=time.hour*60+time.minute
                 val durationMs=durationById[r.id]
-                val durationMinutes=if(durationMs==null) 1 else kotlin.math.ceil(durationMs.toDouble()*r.count/60000.0).toInt().coerceAtLeast(1)
+                val durationMinutes=if(durationMs==null) 0 else kotlin.math.ceil(durationMs.toDouble()*r.count/60000.0).toInt().coerceAtLeast(1)
                 Marker(minute,index,palette[index%palette.size],(minute+durationMinutes).coerceAtMost(1440),r.text)
             }
         }.flatten()
