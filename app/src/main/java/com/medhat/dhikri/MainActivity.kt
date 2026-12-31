@@ -2,13 +2,9 @@ package com.medhat.dhikri
 
 import android.app.*
 import android.content.*
-import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
-import android.media.AudioManager
-import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
-import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
 import java.io.File
@@ -529,8 +525,8 @@ class MainActivity:ComponentActivity() {
                             item {
                                 Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                        Text("المساعد الذكي",color=Color(0xFFD5B36A),fontSize=19.sp)
-                                        Text("إنشاء جدول ورد يومي بالأوامر العربية دون اتصال.",color=Color.White)
+                                        Text("مساعد الورد الذكي",color=Color(0xFFD5B36A),fontSize=19.sp)
+                                        Text("إنشاء ورد تسبيح يومي بأوامر عربية مع اختيار تسجيل ذكر مفرد من المكتبة المشتركة.",color=Color.White)
                                         Button(onClick={navigationHistory.add(selectedSection);selectedSection="المساعد"},modifier=Modifier.fillMaxWidth()){Text("فتح المساعد الذكي")}
                                     }
                                 }
