@@ -13,7 +13,6 @@ import android.content.pm.PackageManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import android.net.Uri
 import java.io.File
 import androidx.media3.common.C
@@ -23,7 +22,6 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import android.media.AudioManager
 import android.media.ToneGenerator
-import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -118,31 +116,49 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     var sessions by remember { mutableStateOf(TasbihPlan.read(context)) }
     var result by remember { mutableStateOf("") }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
-    val micPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if(granted) {
-            if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-                val sr=SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-                recognizer=sr
-                sr.setRecognitionListener(object:RecognitionListener {
-                    override fun onReadyForSpeech(params:android.os.Bundle?) { result="اتكلم الآن..." }
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB:Float) {}
-                    override fun onBufferReceived(buffer:ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onError(error:Int) { result="تعذر فهم الكلام. جرّب الكتابة أو أعد المحاولة." }
-                    override fun onResults(results:android.os.Bundle?) {
-                        val spoken=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if(!spoken.isNullOrBlank()) { command=spoken;result="تم تحويل كلامك إلى نص. اضغط تحليل الطلب." }
+    fun startArabicRecognition() {
+        if(!SpeechRecognizer.isRecognitionAvailable(context)) {
+            result="خدمة التعرف على الكلام غير متاحة. حدّث تطبيق Google أو خدمة التعرف على الكلام من إعدادات الهاتف."
+            return
+        }
+        runCatching {
+            recognizer?.destroy()
+            val sr=SpeechRecognizer.createSpeechRecognizer(context)
+            recognizer=sr
+            sr.setRecognitionListener(object:RecognitionListener {
+                override fun onReadyForSpeech(params:android.os.Bundle?) { result="اتكلم الآن..." }
+                override fun onBeginningOfSpeech() { result="أسمعك..." }
+                override fun onRmsChanged(rmsdB:Float) {}
+                override fun onBufferReceived(buffer:ByteArray?) {}
+                override fun onEndOfSpeech() { result="جاري تحويل كلامك إلى نص..." }
+                override fun onError(error:Int) {
+                    result=when(error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "تعذر الوصول إلى الميكروفون. أغلق أي تطبيق يستخدمه."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "صلاحية الميكروفون غير متاحة."
+                        SpeechRecognizer.ERROR_NETWORK,SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "تعذر الاتصال بخدمة التعرف على الكلام. تحقق من الإنترنت أو استخدم الكتابة."
+                        SpeechRecognizer.ERROR_NO_MATCH,SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "لم ألتقط كلامًا واضحًا. اضغط تحدث وحاول مرة أخرى."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "خدمة الصوت مشغولة؛ انتظر لحظة ثم أعد المحاولة."
+                        else -> "حدث خطأ في التعرف على الكلام (رمز $error)."
                     }
-                    override fun onPartialResults(partialResults:android.os.Bundle?) {}
-                    override fun onEvent(eventType:Int,params:android.os.Bundle?) {}
-                })
-                val speechIntent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG")
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
-                sr.startListening(speechIntent)
-            } else result="التعرف الصوتي المحلي غير متاح على هذا الجهاز؛ استخدم الكتابة دون إنترنت."
-        } else result="لم يتم السماح باستخدام الميكروفون."
+                }
+                override fun onResults(results:android.os.Bundle?) {
+                    val spoken=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if(!spoken.isNullOrBlank()) { command=spoken;result="تم تحويل كلامك إلى نص. راجع الأمر ثم اضغط تنفيذ." }
+                    else result="لم يتم التقاط كلام واضح. حاول مرة أخرى."
+                }
+                override fun onPartialResults(partialResults:android.os.Bundle?) {}
+                override fun onEvent(eventType:Int,params:android.os.Bundle?) {}
+            })
+            val speechIntent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"ar-EG")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
+            sr.startListening(speechIntent)
+        }.onFailure { result="تعذر بدء الميكروفون: "+(it.message?:it.javaClass.simpleName) }
+    }
+    val micPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if(granted) startArabicRecognition() else result="لم يتم السماح باستخدام الميكروفون."
     }
     DisposableEffect(Unit) { onDispose { recognizer?.destroy() } }
     Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -150,24 +166,9 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
         Text("مساعد محلي يعمل دون إنترنت لإنشاء جدول ورد التسبيح.",color=Color.White)
         OutlinedTextField(command,{command=it},modifier=Modifier.fillMaxWidth(),minLines=2,label={Text("اكتب طلبك بالعربي")})
         OutlinedButton(onClick={
-            if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
-                if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-                    val sr=SpeechRecognizer.createOnDeviceSpeechRecognizer(context);recognizer?.destroy();recognizer=sr
-                    sr.setRecognitionListener(object:RecognitionListener {
-                        override fun onReadyForSpeech(params:android.os.Bundle?) { result="اتكلم الآن..." }
-                        override fun onBeginningOfSpeech() {}
-                        override fun onRmsChanged(rmsdB:Float) {}
-                        override fun onBufferReceived(buffer:ByteArray?) {}
-                        override fun onEndOfSpeech() {}
-                        override fun onError(error:Int) { result="تعذر فهم الكلام. جرّب مرة أخرى." }
-                        override fun onResults(results:android.os.Bundle?) { results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { command=it;result="تم تحويل كلامك إلى نص. اضغط تحليل الطلب." } }
-                        override fun onPartialResults(partialResults:android.os.Bundle?) {}
-                        override fun onEvent(eventType:Int,params:android.os.Bundle?) {}
-                    })
-                    sr.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG").putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true))
-                } else result="التعرف الصوتي المحلي غير متاح على هذا الجهاز."
-            } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-        },modifier=Modifier.fillMaxWidth()){Text("🎙 تحدث بالعربية (دون إنترنت إذا كان مدعومًا)")}
+            if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) startArabicRecognition()
+            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        },modifier=Modifier.fillMaxWidth()){Text("🎙 تحدث بالعربية")}
         Button(onClick={
             val s=normalizeTasbihDigits(command)
             val number=Regex("\\d+").find(s)?.value?.toIntOrNull()
@@ -207,7 +208,6 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
     var speechEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_speech_enabled",true)) }
     var tapEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_tap_enabled",true)) }
     var successEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_success_enabled",true)) }
-    var spokenDhikr by remember { mutableStateOf<TextToSpeech?>(null) }
     var voicePlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var tapTone by remember { mutableStateOf<ToneGenerator?>(null) }
     var successTone by remember { mutableStateOf<ToneGenerator?>(null) }
@@ -228,15 +228,6 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         }
     }
     DisposableEffect(context) {
-        val engine=TextToSpeech(context) { status ->
-            if(status==TextToSpeech.SUCCESS) {
-                val result=spokenDhikr?.setLanguage(Locale("ar"))
-                if(result==TextToSpeech.LANG_MISSING_DATA || result==TextToSpeech.LANG_NOT_SUPPORTED) {
-                    spokenDhikr?.setLanguage(Locale.getDefault())
-                }
-            }
-        }
-        spokenDhikr=engine
         val player=ExoPlayer.Builder(context).build()
         player.setAudioAttributes(
             Media3AudioAttributes.Builder()
@@ -249,9 +240,8 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         tapTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,28) }.getOrNull()
         successTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,65) }.getOrNull()
         onDispose {
-            spokenDhikr?.stop()
-            spokenDhikr?.shutdown()
-            spokenDhikr=null
+            recognizer?.destroy()
+            recognizer=null
             player.release()
             voicePlayer=null
             tapTone?.release()
@@ -297,16 +287,12 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                     count++
                     prefs.edit().putInt("tasbih_count",count).apply()
                     if(tapEnabled) tapTone?.startTone(ToneGenerator.TONE_PROP_BEEP,45)
-                    if(speechEnabled) {
-                        if(voiceUri.isNotBlank()) {
-                            voicePlayer?.let { player ->
-                                if(player.playbackState==Player.STATE_ENDED) player.clearMediaItems()
-                                player.addMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
-                                if(player.playbackState==Player.STATE_IDLE || player.playbackState==Player.STATE_ENDED) player.prepare()
-                                player.play()
-                            }
-                        } else {
-                            spokenDhikr?.speak(phrase,TextToSpeech.QUEUE_ADD,null,"tasbih_dhikr_$count")
+                    if(speechEnabled && voiceUri.isNotBlank()) {
+                        voicePlayer?.let { player ->
+                            if(player.playbackState==Player.STATE_ENDED) player.clearMediaItems()
+                            player.addMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
+                            if(player.playbackState==Player.STATE_IDLE || player.playbackState==Player.STATE_ENDED) player.prepare()
+                            player.play()
                         }
                     }
                     if(isTasbihTargetReached(count,target) && successEnabled) {
@@ -350,17 +336,17 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
             Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("الصوت",color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold,fontSize=17.sp)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                    Text("نطق الذكر مع كل ضغطة",color=Color.White)
+                    Text("تشغيل التسجيل مع كل ضغطة",color=Color.White)
                     Switch(checked=speechEnabled,onCheckedChange={speechEnabled=it;prefs.edit().putBoolean("tasbih_speech_enabled",it).apply()})
                 }
-                Text(if(voiceUri.isBlank())"النطق الحالي: صوت عربي من محرك الهاتف" else "التسجيل المختار: $voiceName",color=Color(0xFFD8B66B),fontSize=12.sp)
+                Text(if(voiceUri.isBlank())"لا يوجد تسجيل محدد لهذا الذكر" else "التسجيل المختار: $voiceName",color=Color(0xFFD8B66B),fontSize=12.sp)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(onClick={voicePicker.launch(arrayOf("audio/*"))},modifier=Modifier.weight(1f)){Text("اختيار صوت قارئ")}
                     OutlinedButton(onClick={
                         voiceUri="";voiceName=""
                         prefs.edit().remove("tasbih_voice_uri_"+phrase.hashCode()).remove("tasbih_voice_name_"+phrase.hashCode()).apply()
-                        audioMessage="تم الرجوع إلى النطق العربي من الهاتف."
-                    }) { Text("النطق الآلي") }
+                        audioMessage="تم إلغاء التسجيل لهذا الذكر."
+                    }) { Text("إلغاء التسجيل") }
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text("صوت سبحة هادئ مع كل ضغطة",color=Color.White)
@@ -373,13 +359,14 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                 OutlinedButton(onClick={
                     if(voiceUri.isNotBlank()) {
                         voicePlayer?.let { player ->
-                            if(player.playbackState==Player.STATE_ENDED) player.clearMediaItems()
-                            player.addMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
-                            if(player.playbackState==Player.STATE_IDLE || player.playbackState==Player.STATE_ENDED) player.prepare()
+                            player.stop()
+                            player.clearMediaItems()
+                            player.setMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
+                            player.prepare()
                             player.play()
                         }
-                    } else spokenDhikr?.speak(phrase,TextToSpeech.QUEUE_FLUSH,null,"tasbih_preview")
-                },modifier=Modifier.fillMaxWidth()) { Text("تجربة نطق الذكر") }
+                    } else audioMessage="اختر تسجيلًا صوتيًا لهذا الذكر أولًا."
+                },modifier=Modifier.fillMaxWidth()) { Text("تجربة التسجيل") }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick={tapTone?.startTone(ToneGenerator.TONE_PROP_BEEP,45)},modifier=Modifier.weight(1f)) { Text("تجربة صوت الضغطة") }
                     OutlinedButton(onClick={successTone?.startTone(ToneGenerator.TONE_PROP_ACK,420)},modifier=Modifier.weight(1f)) { Text("تجربة النجاح") }
