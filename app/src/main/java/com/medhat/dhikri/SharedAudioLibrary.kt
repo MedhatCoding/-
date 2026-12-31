@@ -67,7 +67,8 @@ internal object SharedAudioLibrary {
     }
 
     fun saveMetadata(context: Context, id: Int, title: String, reciter: String, category: String, tasbihVoice: Boolean) {
-        require(title.isNotBlank()) { "اسم التسجيل مطلوب" }\n        require(tracks(context).any { it.id == id }) { "رقم التسجيل غير معروف" }
+        require(title.isNotBlank()) { "اسم التسجيل مطلوب" }
+        require(tracks(context).any { it.id == id }) { "رقم التسجيل غير معروف" }
         val prefs = preferences(context)
         val metadata = runCatching { JSONObject(prefs.getString(META_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
         val item = metadata.optJSONObject(id.toString()) ?: JSONObject()
