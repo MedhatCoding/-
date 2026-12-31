@@ -29,7 +29,7 @@ import androidx.media3.session.MediaSessionService
 class Media3PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
-    private data class PlaybackRequest(val uri: Uri, val title: String, val count: Int, val volume: Int)
+    private data class PlaybackRequest(val uris: List<Uri>, val title: String, val count: Int, val volume: Int) { val uri: Uri get() = uris.first() }
     private val playbackQueue = java.util.ArrayDeque<PlaybackRequest>()
     private var currentRequest: PlaybackRequest? = null
     private var remainingPlays = 1
@@ -167,9 +167,15 @@ class Media3PlaybackService : MediaSessionService() {
             }
         }
 
-        val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return serviceResult
+        val rawUris = intent?.getStringArrayListExtra(EXTRA_AUDIO_LIST).orEmpty()
+        val uris = if (rawUris.isNotEmpty()) {
+            rawUris.map { SharedAudioLibrary.resolveUri(this, it) }
+        } else {
+            val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return serviceResult
+            listOf(SharedAudioLibrary.resolveUri(this, rawUri))
+        }
         val request = PlaybackRequest(
-            uri = SharedAudioLibrary.resolveUri(this, rawUri),
+            uris = uris,
             title = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري",
             count = intent.getIntExtra(EXTRA_COUNT, 1).coerceAtLeast(1),
             volume = intent.getIntExtra(EXTRA_VOLUME, 80).coerceIn(0, 100)
@@ -207,16 +213,10 @@ class Media3PlaybackService : MediaSessionService() {
         currentTitle = request.title
         currentUri = request.uri
         player.volume = request.volume / 100f
-        player.setMediaItem(
-            MediaItem.Builder()
-                .setUri(request.uri)
-                .setMediaMetadata(
-                    androidx.media3.common.MediaMetadata.Builder()
-                        .setTitle(request.title)
-                        .build()
-                )
-                .build()
-        )
+        val metadata = androidx.media3.common.MediaMetadata.Builder().setTitle(request.title).build()
+        player.setMediaItems(request.uris.map { uri ->
+            MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+        })
         player.prepare()
         player.play()
         testPlayStartedCount++
@@ -357,11 +357,23 @@ class Media3PlaybackService : MediaSessionService() {
             else context.startService(intent)
         }
 
+        fun startPlaylist(context: Context, audioUrls: List<String>, title: String, volume: Int) {
+            require(audioUrls.isNotEmpty()) { "Audio playlist cannot be empty" }
+            val intent = Intent(context, Media3PlaybackService::class.java)
+                .putStringArrayListExtra(EXTRA_AUDIO_LIST, ArrayList(audioUrls))
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_COUNT, 1)
+                .putExtra(EXTRA_VOLUME, volume)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+            else context.startService(intent)
+        }
+
         const val ACTION_SESSION_STOP = "com.medhat.dhikri.SESSION_STOP"
         const val ACTION_PAUSE = "com.medhat.dhikri.MEDIA_PAUSE"
         const val ACTION_RESUME = "com.medhat.dhikri.MEDIA_RESUME"
         const val ACTION_STOP = "com.medhat.dhikri.MEDIA_STOP"
         const val EXTRA_AUDIO = "audio"
+        const val EXTRA_AUDIO_LIST = "audio_list"
         const val EXTRA_TITLE = "title"
         const val EXTRA_COUNT = "count"
         const val EXTRA_VOLUME = "volume"
