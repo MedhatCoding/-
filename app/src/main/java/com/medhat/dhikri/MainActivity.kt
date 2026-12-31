@@ -30,7 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
@@ -538,14 +538,31 @@ class MainActivity:ComponentActivity() {
             }
             }
             if(message.isNotBlank())Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(6.dp))
-            NavigationBar(containerColor=Color(0xFF102B21)) {
-                listOf("الرئيسية","القرآن","السبحة","الأحاديث","المزيد").forEach { item ->
-                    NavigationBarItem(selected=selectedSection==item,onClick={
-                        if(selectedSection!=item) navigationHistory.add(selectedSection)
-                        selectedSection=item
-                    },
-                        icon={Text(when(item){"الرئيسية"->"⌂";"القرآن"->"۞";"السبحة"->"◉";"الأحاديث"->"✦";else->"⋯"},fontSize=20.sp)},
-                        label={Text(item,fontSize=11.sp)},alwaysShowLabel=true)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF102B21),
+                shadowElevation = 12.dp,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    listOf("الرئيسية","القرآن","السبحة","الأحاديث","المزيد").forEach { item ->
+                        val selected = selectedSection == item
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) Color(0xFF28543E) else Color.Transparent)
+                                .clickable {
+                                    if (selectedSection != item) navigationHistory.add(selectedSection)
+                                    selectedSection = item
+                                }.padding(vertical = 7.dp),
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(when(item) { "الرئيسية" -> "⌂"; "القرآن" -> "۞"; "السبحة" -> "◉"; "الأحاديث" -> "✦"; else -> "⋯" },
+                                fontSize = 21.sp, color = if (selected) Color(0xFFFFD98B) else Color(0xFFB8D5C1))
+                            Text(item, fontSize = 10.sp, color = if (selected) Color(0xFFFFD98B) else Color(0xFFB8D5C1),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
