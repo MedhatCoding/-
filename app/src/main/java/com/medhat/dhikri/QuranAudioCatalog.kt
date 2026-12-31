@@ -35,9 +35,18 @@ internal object QuranAudioCatalog {
         QuranReciter("ar.yasseraldosari", "ياسر الدوسري", "quran-project-4")
     )
 
-    fun surahUrl(reciter: QuranReciter, surah: Int): String {
+    fun surahAudioUrls(context: Context, reciter: QuranReciter, surah: Int): List<String> {
         require(surah in 1..114) { "Invalid surah: $surah" }
-        return "https://cdn.islamic.network/quran/audio-surah/${reciter.cdnFolder}/${reciter.id}/$surah.mp3"
+        return (1..surahAyahCounts[surah - 1]).map { ayah ->
+            localAyahIfDownloaded(context, reciter, surah, ayah)?.toString()
+                ?: ayahUrl(reciter, globalAyahNumber(surah, ayah))
+        }
+    }
+
+    private fun globalAyahNumber(surah: Int, ayah: Int): Int {
+        var global = ayah
+        for (index in 0 until surah - 1) global += surahAyahCounts[index]
+        return global
     }
 
     fun ayahUrl(reciter: QuranReciter, globalAyah: Int): String {
