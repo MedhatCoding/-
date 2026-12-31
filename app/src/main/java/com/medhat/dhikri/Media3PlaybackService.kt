@@ -169,7 +169,7 @@ class Media3PlaybackService : MediaSessionService() {
 
         val rawUri = intent?.getStringExtra(EXTRA_AUDIO) ?: return serviceResult
         val request = PlaybackRequest(
-            uri = Uri.parse(rawUri),
+            uri = SharedAudioLibrary.resolveUri(this, rawUri),
             title = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري",
             count = intent.getIntExtra(EXTRA_COUNT, 1).coerceAtLeast(1),
             volume = intent.getIntExtra(EXTRA_VOLUME, 80).coerceIn(0, 100)
