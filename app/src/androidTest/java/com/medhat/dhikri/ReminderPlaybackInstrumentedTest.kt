@@ -197,6 +197,11 @@ class ReminderPlaybackInstrumentedTest {
         Media3PlaybackService.start(context, Uri.fromFile(shortFile).toString(), "اختبار 70 تكرارًا", 70, 80)
         val deadline = System.currentTimeMillis() + 100_000
         while (System.currentTimeMillis() < deadline && Media3PlaybackService.testPlayCompletedCount < 70 && Media3PlaybackService.testLastPlaybackError == null) Thread.sleep(200)
+        // ExoPlayer reports STATE_ENDED and updates the play counters on its playback
+        // thread. Allow the final state transition to settle before asserting exact
+        // counts; otherwise the test can observe completed=70 while the final
+        // completion callback is still dispatching its service cleanup.
+        Thread.sleep(1_500)
         assertTrue("Expected all 70 plays. started=${Media3PlaybackService.testPlayStartedCount}, completed=${Media3PlaybackService.testPlayCompletedCount}, error=${Media3PlaybackService.testLastPlaybackError}",
             Media3PlaybackService.testPlayStartedCount == 70 && Media3PlaybackService.testPlayCompletedCount == 70 && Media3PlaybackService.testLastPlaybackError == null)
         shortFile.delete()
