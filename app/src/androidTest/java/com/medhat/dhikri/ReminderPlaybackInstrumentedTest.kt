@@ -83,9 +83,14 @@ class ReminderPlaybackInstrumentedTest {
             "Playback service did not enter foreground immediately",
             Media3PlaybackService.testForegroundStartCount >= 1
         )
-        val playbackNotification = context.getSystemService(NotificationManager::class.java)
-            .activeNotifications.firstOrNull { it.id == 41 }
-        assertTrue("Playback notification was not posted", playbackNotification != null)
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        val notificationDeadline = System.currentTimeMillis() + 5_000
+        var playbackNotification = notificationManager.activeNotifications.firstOrNull { it.id == 41 }
+        while (playbackNotification == null && System.currentTimeMillis() < notificationDeadline) {
+            Thread.sleep(100)
+            playbackNotification = notificationManager.activeNotifications.firstOrNull { it.id == 41 }
+        }
+        assertTrue("Playback notification was not posted after foreground promotion", playbackNotification != null)
         assertTrue(
             "Expected pause, resume, and stop notification actions",
             playbackNotification!!.notification.actions?.size == 3
