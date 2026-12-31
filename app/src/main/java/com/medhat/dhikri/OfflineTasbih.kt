@@ -256,8 +256,6 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         tapTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,28) }.getOrNull()
         successTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,65) }.getOrNull()
         onDispose {
-            recognizer?.destroy()
-            recognizer=null
             player.release()
             voicePlayer=null
             tapTone?.release()
