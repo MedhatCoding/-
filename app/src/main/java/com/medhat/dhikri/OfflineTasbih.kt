@@ -291,23 +291,31 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         }
     }
     DisposableEffect(context) {
-        val player=ExoPlayer.Builder(context).build()
-        player.setAudioAttributes(
-            Media3AudioAttributes.Builder()
-                .setUsage(C.USAGE_ASSISTANCE_ACCESSIBILITY)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                .build(),
-            true
-        )
-        voicePlayer=player
+        var createdPlayer: ExoPlayer? = null
+        runCatching {
+            ExoPlayer.Builder(context.applicationContext).build().also { player ->
+                player.setAudioAttributes(
+                    Media3AudioAttributes.Builder()
+                        .setUsage(C.USAGE_ASSISTANCE_ACCESSIBILITY)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                        .build(),
+                    true
+                )
+                createdPlayer = player
+                voicePlayer = player
+            }
+        }.onFailure {
+            voicePlayer = null
+            audioMessage = "تعذر تهيئة مشغل صوت السبحة على هذا الجهاز. يمكنك استخدام العداد دون الصوت."
+        }
         tapTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,28) }.getOrNull()
         successTone=runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,65) }.getOrNull()
         onDispose {
-            player.release()
+            runCatching { createdPlayer?.release() }
             voicePlayer=null
-            tapTone?.release()
+            runCatching { tapTone?.release() }
             tapTone=null
-            successTone?.release()
+            runCatching { successTone?.release() }
             successTone=null
         }
     }
@@ -386,10 +394,11 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                     if(tapEnabled) tapTone?.startTone(ToneGenerator.TONE_PROP_BEEP,45)
                     if(speechEnabled && voiceUri.isNotBlank()) {
                         voicePlayer?.let { player ->
-                            if(player.playbackState==Player.STATE_ENDED) player.clearMediaItems()
-                            player.addMediaItem(MediaItem.fromUri(SharedAudioLibrary.resolveUri(context,voiceUri)))
-                            if(player.playbackState==Player.STATE_IDLE || player.playbackState==Player.STATE_ENDED) player.prepare()
-                            player.play()
+                            runCatching {
+                                player.setMediaItem(MediaItem.fromUri(SharedAudioLibrary.resolveUri(context,voiceUri)))
+                                player.prepare()
+                                player.play()
+                            }.onFailure { audioMessage = "تعذر تشغيل تسجيل الذكر: ${it.message ?: "خطأ صوتي"}" }
                         }
                     }
                     if(isTasbihTargetReached(count,target) && successEnabled) {
@@ -461,7 +470,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                         voicePlayer?.let { player ->
                             player.stop()
                             player.clearMediaItems()
-                            player.setMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
+                            player.setMediaItem(MediaItem.fromUri(SharedAudioLibrary.resolveUri(context,voiceUri)))
                             player.prepare()
                             player.play()
                         }
