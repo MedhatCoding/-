@@ -58,16 +58,29 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
         runCatching {
             val json = context.assets.open("adhkar/athkar.json").bufferedReader().use { it.readText() }
             val obj = JSONObject(json)
-            (0 until obj.length()).map { obj.names()!!.getString(it) }
-        }.getOrDefault(listOf("أذكار الصباح", "أذكار المساء"))
+            (0 until obj.length()).map { obj.names()!!.getString(it) } +
+                listOf("أدعية من القرآن", "أدعية من السنة", "الرقية الشرعية", "أسماء الله الحسنى")
+        }.getOrDefault(listOf("أذكار الصباح", "أذكار المساء", "أدعية من القرآن", "أدعية من السنة", "الرقية الشرعية", "أسماء الله الحسنى"))
     }
     val entries = remember(selectedCategory) {
         runCatching {
-            val obj = JSONObject(context.assets.open("adhkar/athkar.json").bufferedReader().use { it.readText() })
-            val arr = obj.optJSONArray(selectedCategory)
-            (0 until (arr?.length() ?: 0)).map { i ->
-                val item = arr!!.getJSONObject(i)
-                Triple(item.optString("text"), item.optInt("counter", 1), item.optString("id"))
+            val path = when (selectedCategory) {
+                "أدعية من القرآن" -> "adhkar/quran_duas.json"
+                "أدعية من السنة" -> "adhkar/sunnah_duas.json"
+                "الرقية الشرعية" -> "adhkar/ruqiya.json"
+                "أسماء الله الحسنى" -> "adhkar/allah_names.json"
+                else -> "adhkar/athkar.json"
+            }
+            val raw = context.assets.open(path).bufferedReader().use { it.readText() }
+            val array = if (selectedCategory in listOf("أدعية من القرآن", "أدعية من السنة", "الرقية الشرعية", "أسماء الله الحسنى")) {
+                org.json.JSONArray(raw)
+            } else {
+                JSONObject(raw).optJSONArray(selectedCategory) ?: org.json.JSONArray()
+            }
+            (0 until array.length()).map { i ->
+                val item = array.getJSONObject(i)
+                val text = if (selectedCategory == "أسماء الله الحسنى") item.optString("name") + "\\n" + item.optString("text") else item.optString("text")
+                Triple(text, item.optInt("counter", 1), item.optString("id"))
             }
         }.getOrDefault(emptyList())
     }
