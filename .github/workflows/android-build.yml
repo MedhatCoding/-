@@ -86,3 +86,26 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           emulator-boot-timeout: 600
           script: gradle --no-daemon :app:connectedDebugAndroidTest
+
+      - name: Upload successful build to Appetize
+        id: appetize
+        uses: appetizeio/github-action-appetize@v1.1.0
+        with:
+          apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
+          publicKey: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+          appFile: app/build/outputs/apk/debug/app-debug.apk
+          platform: android
+          note: "GitHub Actions build ${{ github.sha }}"
+
+      - name: Publish Appetize preview link
+        if: always() && steps.appetize.outputs.publicKey != ''
+        env:
+          APPETIZE_PUBLIC_KEY: ${{ steps.appetize.outputs.publicKey }}
+          SAVED_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+        run: |
+          echo "## Appetize preview" >> "$GITHUB_STEP_SUMMARY"
+          echo "Open the Android preview in your browser: https://appetize.io/app/$APPETIZE_PUBLIC_KEY" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$SAVED_PUBLIC_KEY" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "First upload: add the output key above as the GitHub Actions secret APPETIZE_PUBLIC_KEY so future builds update this same app." >> "$GITHUB_STEP_SUMMARY"
+          fi
