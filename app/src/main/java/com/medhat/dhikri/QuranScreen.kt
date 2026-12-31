@@ -97,12 +97,14 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
     var categories by remember { mutableStateOf<List<HadithCategory>>(emptyList()) }
     var selectedCategory by remember { mutableStateOf("") }
     var hadiths by remember { mutableStateOf<List<HadithItem>>(emptyList()) }
-    var selectedHadith by remember { mutableStateOf<JSONObject?>(null) }\n    var selectedHadithId by remember { mutableStateOf("") }
+    var selectedHadith by remember { mutableStateOf<JSONObject?>(null) }
+    var selectedHadithId by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
+    var submittedQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         loading=true
@@ -188,16 +190,16 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
             )
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Button(enabled=query.trim().length>=3 && !loading,onClick={
-                    searchMode=true;page=1;loading=true;message=""
+                    submittedQuery=query.trim();searchMode=true;page=1;loading=true;message=""
                     // Search is performed below in a coroutine-backed effect.
                 }) { Text("بحث") }
-                OutlinedButton(onClick={searchMode=false;query="";page=1}) { Text("التصنيفات") }
+                OutlinedButton(onClick={searchMode=false;query="";submittedQuery="";page=1}) { Text("التصنيفات") }
             }
-            LaunchedEffect(searchMode,query) {
-                if(!searchMode || query.trim().length<3) return@LaunchedEffect
+            LaunchedEffect(searchMode,submittedQuery) {
+                if(!searchMode || submittedQuery.length<3) return@LaunchedEffect
                 loading=true
                 try {
-                    hadiths=withContext(Dispatchers.IO) { searchHadith(context,query.trim()) }
+                    hadiths=withContext(Dispatchers.IO) { searchHadith(context,submittedQuery) }
                     message=if(hadiths.isEmpty()) "لا توجد نتائج مطابقة." else ""
                 } catch(e:Exception) { message="تعذر البحث الآن. جرّب الاتصال بالإنترنت." }
                 loading=false
