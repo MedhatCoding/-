@@ -128,74 +128,124 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     var selectedVoiceName by remember { mutableStateOf(context.getSharedPreferences("dhikri_settings",Context.MODE_PRIVATE).getString("tasbih_plan_audio_name","").orEmpty()) }
     var showVoicePicker by remember { mutableStateOf(false) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
-    fun executeCommand(raw:String) {
-        val s=normalizeTasbihDigits(raw)
-        val number=Regex("\\d+").find(s)?.value?.toIntOrNull()
-        val spokenNumbers = listOf(
-            "ألف" to 1000, "الف" to 1000,
-            "خمسمائة" to 500, "خمس مئة" to 500, "مئتين" to 200, "مائتين" to 200,
-            "مائة" to 100, "مئة" to 100, "مية" to 100,
-            "تسعين" to 90, "تسعون" to 90, "ثمانين" to 80, "ثمانون" to 80,
-            "سبعين" to 70, "سبعون" to 70, "ستين" to 60, "ستون" to 60,
-            "خمسين" to 50, "خمسون" to 50, "أربعين" to 40, "أربعون" to 40,
-            "ثلاثين" to 30, "ثلاثون" to 30, "عشرين" to 20, "عشرون" to 20,
-            "خمسة عشر" to 15, "أربعة عشر" to 14, "ثلاثة عشر" to 13, "اثنا عشر" to 12, "أحد عشر" to 11, "عشرة" to 10, "عشر" to 10,
-            "تسعة" to 9, "ثمانية" to 8, "سبعة" to 7, "ستة" to 6,
-            "خمسة" to 5, "أربعة" to 4, "ثلاثة" to 3, "اثنين" to 2, "اثنان" to 2, "واحد" to 1
+    fun parseArabicGoal(raw: String): Int? {
+        val normalized = normalizeTasbihDigits(raw)
+            .lowercase()
+            .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+            .replace("ة", "ه").replace("ى", "ي")
+            .replace(Regex("[،,.!?؟:؛]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        Regex("\\d{1,5}").find(normalized)?.value?.toIntOrNull()?.let { return it }
+
+        val words = mapOf(
+            "الف" to 1000, "واحد" to 1, "واحده" to 1, "واحده" to 1,
+            "اثنين" to 2, "اتنين" to 2, "اثنان" to 2, "اتنان" to 2,
+            "ثلاثه" to 3, "تلاته" to 3, "اربعه" to 4, "اربعه" to 4,
+            "خمسه" to 5, "سته" to 6, "سبعه" to 7, "تمانيه" to 8, "ثمانيه" to 8, "تسعه" to 9,
+            "عشره" to 10, "حداشر" to 11, "احد عشر" to 11, "اتناشر" to 12, "اثنا عشر" to 12,
+            "تلتاشر" to 13, "ثلاثه عشر" to 13, "اربعتاشر" to 14, "خمستاشر" to 15,
+            "عشرين" to 20, "عشرون" to 20, "تلاتين" to 30, "ثلاثين" to 30, "ثلاثون" to 30,
+            "اربعين" to 40, "اربعون" to 40, "خمسين" to 50, "خمسون" to 50,
+            "ستين" to 60, "ستون" to 60, "سبعين" to 70, "سبعون" to 70,
+            "تمانين" to 80, "ثمانين" to 80, "ثمانون" to 80, "تسعين" to 90, "تسعون" to 90,
+            "ميه" to 100, "مئه" to 100, "مائه" to 100, "مائه" to 100, "مئتين" to 200,
+            "ميتين" to 200, "ثلاثميه" to 300, "تلتميه" to 300, "اربعمئه" to 400,
+            "اربعمائه" to 400, "خمسمئه" to 500, "خمسمائه" to 500,
+            "ستمئه" to 600, "سبعمئه" to 700, "ثمانمئه" to 800, "تسعمئه" to 900
         )
-        val parsed=number ?: spokenNumbers.firstOrNull { s.contains(it.first) }?.second
-        if(!s.contains("تسبيح") && !s.contains("تسبيحة") && !s.contains("تسبيحات") && !s.contains("سبحة") && !s.contains("ورد")) {
-            result="المساعد الحالي ينفذ أوامر إنشاء ورد التسبيح. اكتب مثلًا: كل يوم 100 تسبيحة على مدار اليوم."
-        } else if(parsed==null||parsed !in 1..10000) {
-            result="لم أستطع تحديد العدد. اكتب رقمًا من 1 إلى 10000، مثل: 100 تسبيحة."
+        val tokens = normalized.split(" ").filter { it.isNotBlank() && it !in setOf("و", "كل", "يوم", "يوميا", "عايز", "عاوزه", "اعمل", "اعمللي", "محتاج", "محتاجه", "عدد", "مره", "مرات", "تسبيحه", "تسبيحات", "تسبيح", "ذكر", "اذكار", "ورد", "على", "مدار", "اليوم") }
+        var total = 0
+        var pending = 0
+        for (token in tokens) {
+            val value = words[token] ?: continue
+            if (value == 1000) {
+                total += (pending.coerceAtLeast(1)) * 1000
+                pending = 0
+            } else if (value >= 100) {
+                total += pending * value
+                pending = 0
+            } else {
+                pending += value
+            }
+        }
+        val parsed = total + pending
+        return parsed.takeIf { it in 1..10000 }
+    }
+
+    fun executeCommand(raw: String) {
+        val s = raw.trim()
+        val normalized = s.lowercase()
+            .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+            .replace("ة", "ه").replace("ى", "ي")
+        val isDhikrRequest = listOf(
+            "تسبيح", "تسبيحه", "تسبيحات", "سبحه", "ورد", "ذكر", "اذكار",
+            "استغفار", "استغفر", "صلاه على النبي", "الصلاه على النبي",
+            "سبحان الله", "الحمد لله", "الله اكبر", "لا اله الا الله"
+        ).any { normalized.contains(it) }
+        val parsed = parseArabicGoal(s)
+        if (!isDhikrRequest) {
+            result = "أنا مساعد الورد والتسبيح. أقدر أجهز لك جدولًا يوميًا للذكر. مثال: عايز 100 تسبيحة يوميًا، أو 200 استغفار على مدار اليوم."
+        } else if (parsed == null) {
+            result = "فهمت أنك تريد وردًا للذكر، لكن لم أحدد العدد. اكتب أو قل عددًا من 1 إلى 10000، مثل: 100 استغفار يوميًا."
         } else {
-            goal=parsed
-            sessions=TasbihPlan.create(context,goal,selectedVoiceUri,selectedVoiceName)
-            result="تم تنفيذ طلبك: توزيع "+goal+" تسبيحة على "+sessions.size+" جلسات يومية وحفظ المواعيد."
+            goal = parsed
+            sessions = TasbihPlan.create(context, goal, selectedVoiceUri, selectedVoiceName)
+            result = "تم تنفيذ طلبك: توزيع $goal ذكرًا على ${sessions.size} جلسات يومية، وحفظ المواعيد من وقت الاستيقاظ إلى وقت النوم."
         }
     }
+
     fun startArabicRecognition() {
-        if(!SpeechRecognizer.isRecognitionAvailable(context)) {
-            result="خدمة التعرف على الكلام غير متاحة. حدّث تطبيق Google أو خدمة التعرف على الكلام من إعدادات الهاتف."
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            result = "خدمة التعرف على الكلام غير متاحة على الهاتف. فعّل أو حدّث خدمة Google للتعرف على الكلام من إعدادات الهاتف."
             return
         }
         runCatching {
+            recognizer?.cancel()
             recognizer?.destroy()
-            val sr=SpeechRecognizer.createSpeechRecognizer(context)
-            recognizer=sr
-            sr.setRecognitionListener(object:RecognitionListener {
-                override fun onReadyForSpeech(params:android.os.Bundle?) { result="اتكلم الآن..." }
-                override fun onBeginningOfSpeech() { result="أسمعك..." }
-                override fun onRmsChanged(rmsdB:Float) {}
-                override fun onBufferReceived(buffer:ByteArray?) {}
-                override fun onEndOfSpeech() { result="جاري تحويل كلامك إلى نص..." }
-                override fun onError(error:Int) {
-                    result=when(error) {
-                        SpeechRecognizer.ERROR_AUDIO -> "تعذر الوصول إلى الميكروفون. أغلق أي تطبيق يستخدمه."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "صلاحية الميكروفون غير متاحة."
-                        SpeechRecognizer.ERROR_NETWORK,SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "تعذر الاتصال بخدمة التعرف على الكلام. تحقق من الإنترنت أو استخدم الكتابة."
-                        SpeechRecognizer.ERROR_NO_MATCH,SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "لم ألتقط كلامًا واضحًا. اضغط تحدث وحاول مرة أخرى."
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "خدمة الصوت مشغولة؛ انتظر لحظة ثم أعد المحاولة."
-                        else -> "حدث خطأ في التعرف على الكلام (رمز $error)."
+            val sr = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+            recognizer = sr
+            sr.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: android.os.Bundle?) { result = "اتكلم الآن..." }
+                override fun onBeginningOfSpeech() { result = "أسمعك..." }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { result = "جاري تحويل كلامك إلى نص..." }
+                override fun onError(error: Int) {
+                    result = when (error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "تعذر الوصول إلى الميكروفون. تأكد أن تطبيقًا آخر لا يستخدمه."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "إذن الميكروفون غير ممنوح. اسمح للتطبيق باستخدام الميكروفون من إعدادات الهاتف."
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "خدمة التعرف على الكلام لم تستجب. تحقق من الإنترنت أو حدّث حزمة اللغة العربية."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "لم ألتقط كلامًا واضحًا. اضغط تحدث وقل الطلب بجملة قصيرة."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "خدمة الصوت مشغولة. انتظر لحظة ثم حاول مرة أخرى."
+                        else -> "تعذر التعرف على الكلام (رمز الخطأ $error)."
                     }
                 }
-                override fun onResults(results:android.os.Bundle?) {
-                    val spoken=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if(!spoken.isNullOrBlank()) {
-                        command=spoken
+                override fun onResults(results: android.os.Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!spoken.isNullOrBlank()) {
+                        command = spoken
                         executeCommand(spoken)
-                    } else result="لم يتم التقاط كلام واضح. حاول مرة أخرى."
+                    } else result = "لم يتم التقاط كلام واضح. حاول مرة أخرى."
                 }
-                override fun onPartialResults(partialResults:android.os.Bundle?) {}
-                override fun onEvent(eventType:Int,params:android.os.Bundle?) {}
+                override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
             })
-            val speechIntent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG")
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"ar-EG")
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
+            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
+                .putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             sr.startListening(speechIntent)
-        }.onFailure { result="تعذر بدء الميكروفون: "+(it.message?:it.javaClass.simpleName) }
+        }.onFailure {
+            result = "تعذر بدء الميكروفون: ${it.message ?: it.javaClass.simpleName}"
+        }
     }
     val micPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if(granted) startArabicRecognition() else result="لم يتم السماح باستخدام الميكروفون."
