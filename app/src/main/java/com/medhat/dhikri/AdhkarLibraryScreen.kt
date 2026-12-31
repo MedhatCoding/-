@@ -69,7 +69,7 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
     var editingTitle by remember { mutableStateOf("") }
     var editingReciter by remember { mutableStateOf("") }
     var editingCategory by remember { mutableStateOf("") }
-    var editingTasbihVoice by remember { mutableStateOf(false) }
+    var editingTasbihVoice by remember { mutableStateOf(false) }\n    var newTrackReciter by remember { mutableStateOf("") }
     val replacementPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val target = editingTrack
         if (uri != null && target != null) {
@@ -81,6 +81,19 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                 audioRefresh++
                 message = "تم استبدال ملف التسجيل ${target.id} وحفظه في المكتبة المشتركة."
             }.onFailure { message = "تعذر استبدال التسجيل: ${it.message}" }
+        }
+    }
+    val customTrackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val displayName = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).coerceAtLeast(0)) else null
+                }
+                val track = SharedAudioLibrary.addCustomTrack(context, uri, displayName, newTrackReciter)
+                audioRefresh++
+                newTrackReciter = ""
+                message = "تمت إضافة تسجيل ${track.title} إلى المكتبة كصوت ذكر مفرد، ويمكن ربطه بأي ذكر."
+            }.onFailure { message = "تعذر إضافة التسجيل: ${it.message}" }
         }
     }
     var reviewStates by remember {
@@ -171,6 +184,18 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                 }
             }
         } else {
+            Text("أضف تسجيلًا قصيرًا لذكر مفرد، ثم اختره من تبويب «صوت كل ذكر» لربطه بسبحان الله أو الاستغفار أو غيرهما.", color = Color.LightGray, fontSize = 12.sp)
+            OutlinedTextField(
+                value = newTrackReciter,
+                onValueChange = { newTrackReciter = it },
+                label = { Text("اسم القارئ للتسجيل الجديد (اختياري)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                onClick = { customTrackPicker.launch(arrayOf("audio/*")) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("＋ إضافة تسجيل ذكر مفرد من الهاتف") }
             Button(onClick = {
                 val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 var queued = 0
