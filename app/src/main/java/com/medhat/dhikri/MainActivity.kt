@@ -215,13 +215,13 @@ class MainActivity:ComponentActivity() {
                 if(!r.enabled) return@forEachIndexed
                 val durationMs=durationById[r.id]
                 val durationMinutes=if(durationMs==null) 0 else kotlin.math.ceil(durationMs.toDouble()*r.count/60000.0).toInt().coerceAtLeast(1)
-                listOf(date.minusDays(1) to true,date to false).forEach { (day,isPreviousDay) ->
+                listOf(date.minusDays(1) to true,date to false).forEach dayLoop@ { (day,isPreviousDay) ->
                     val occurs=when(r.mode) {
                         "weekly" -> day.dayOfWeek.value==r.dayOfWeek
                         "monthly" -> day.dayOfMonth==r.dayOfMonth
                         else -> true
                     }
-                    if(!occurs) return@forEach
+                    if(!occurs) return@dayLoop
                     val times=if(r.mode=="daily"||r.mode=="weekly"||r.mode=="monthly")
                         listOfNotNull(parseTime(r.startTime)?.let { java.time.LocalTime.of(it.first,it.second) })
                     else ReminderTimeCalculator.occurrencesOnDay(day,r.startTime,r.endTime,r.intervalMinutes.coerceAtLeast(1),java.time.ZoneId.systemDefault())
