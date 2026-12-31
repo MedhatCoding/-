@@ -1,6 +1,13 @@
 package com.medhat.dhikri
 
-import androidx.compose.animation.AnimatedVisibility\nimport androidx.compose.animation.fadeIn\nimport androidx.compose.animation.fadeOut\nimport androidx.compose.animation.slideInVertically\nimport androidx.compose.animation.slideOutVertically\nimport androidx.compose.ui.focus.onFocusChanged\nimport androidx.compose.foundation.lazy.rememberLazyListState\nimport androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,7 +73,10 @@ private fun loadQuranAyat(context: android.content.Context): List<QuranAyah> {
 @Composable
 internal fun QuranScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()\n    val listState = rememberLazyListState()\n    val showSearchOnScroll = rememberShowSearchOnDownScroll(listState)\n    var searchFocused by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val showSearchOnScroll = rememberShowSearchOnDownScroll(listState)
+    var searchFocused by remember { mutableStateOf(false) }
     val ayat = remember { runCatching { loadQuranAyat(context) }.getOrNull().orEmpty() }
     var selectedSurah by remember { mutableIntStateOf(1) }
     var search by remember { mutableStateOf("") }
