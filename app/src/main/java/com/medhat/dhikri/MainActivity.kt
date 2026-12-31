@@ -540,12 +540,8 @@ class MainActivity:ComponentActivity() {
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
                     when(selectedSection) {
                         "القرآن" -> QuranScreen(Modifier.fillMaxSize())
-                        "السبحة" -> Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)) {
-                            Text("السبحة الإلكترونية",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
-                            Text(tasbihCount.toString(),fontSize=56.sp,color=Color.White)
-                            Button(onClick={tasbihCount++;prefs(this@MainActivity).edit().putInt("tasbih_count",tasbihCount).apply()}) { Text("تسبيح") }
-                            OutlinedButton(onClick={tasbihCount=0;prefs(this@MainActivity).edit().putInt("tasbih_count",0).apply()}) { Text("تصفير العداد") }
-                        }
+                        "السبحة" -> TasbihScreen(Modifier.fillMaxSize())
+                        "المساعد" -> OfflineAssistantScreen(Modifier.fillMaxSize())
                         "الأحاديث" -> HadithScreen(Modifier.fillMaxSize())
                         else -> Text("المزيد والإعدادات",fontSize=24.sp,color=Color(0xFFFFD98B))
                     }
@@ -554,9 +550,9 @@ class MainActivity:ComponentActivity() {
             }
             if(message.isNotBlank())Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(6.dp))
             NavigationBar(containerColor=Color(0xFF102B21)) {
-                listOf("الرئيسية","القرآن","السبحة","الأحاديث","المزيد").forEach { item ->
+                listOf("الرئيسية","القرآن","السبحة","المساعد","الأحاديث","المزيد").forEach { item ->
                     NavigationBarItem(selected=selectedSection==item,onClick={selectedSection=item},
-                        icon={Text(when(item){"الرئيسية"->"⌂";"القرآن"->"۞";"السبحة"->"◉";"الأحاديث"->"✦";else->"⋯"},fontSize=18.sp)},
+                        icon={Text(when(item){"الرئيسية"->"⌂";"القرآن"->"۞";"السبحة"->"◉";"المساعد"->"✧";"الأحاديث"->"✦";else->"⋯"},fontSize=18.sp)},
                         label={Text(item,fontSize=10.sp)},alwaysShowLabel=true)
                 }
             }
