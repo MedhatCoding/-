@@ -13,6 +13,10 @@ import android.content.pm.PackageManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.media.AudioManager
+import android.media.ToneGenerator
+import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -187,6 +191,27 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
     var count by remember { mutableIntStateOf(prefs.getInt("tasbih_count",0)) }
     var target by remember { mutableIntStateOf(prefs.getInt("tasbih_target",33)) }
     var phrase by remember { mutableStateOf(prefs.getString("tasbih_phrase","سُبْحَانَ اللَّهِ")?:"سُبْحَانَ اللَّهِ") }
+    var spokenDhikr by remember { mutableStateOf<TextToSpeech?>(null) }
+    var tapTone by remember { mutableStateOf<ToneGenerator?>(null) }
+    DisposableEffect(context) {
+        val engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val languageResult = spokenDhikr?.setLanguage(Locale("ar"))
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    spokenDhikr?.setLanguage(Locale.getDefault())
+                }
+            }
+        }
+        spokenDhikr = engine
+        tapTone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 28) }.getOrNull()
+        onDispose {
+            spokenDhikr?.stop()
+            spokenDhikr?.shutdown()
+            spokenDhikr = null
+            tapTone?.release()
+            tapTone = null
+        }
+    }
     val choices=listOf("سُبْحَانَ اللَّهِ","الْحَمْدُ لِلَّهِ","اللَّهُ أَكْبَرُ","أَسْتَغْفِرُ اللَّهَ","اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ")
     Column(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF100D08),Color(0xFF211A0D),Color(0xFF0B0B09)))).padding(14.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -205,7 +230,15 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                 }
             }
             Box(Modifier.size(148.dp).shadow(18.dp,CircleShape).background(Brush.radialGradient(listOf(Color(0xFF4C70D2),Color(0xFF102B75),Color(0xFF07133A))),CircleShape)
-                .clickable { count++;prefs.edit().putInt("tasbih_count",count).apply() },contentAlignment=Alignment.Center) {
+                .clickable {
+                    count++
+                    prefs.edit().putInt("tasbih_count",count).apply()
+                    tapTone?.startTone(ToneGenerator.TONE_PROP_BEEP, 45)
+                    spokenDhikr?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "tasbih_dhikr")
+                    if (count % target == 0) {
+                        tapTone?.startTone(ToneGenerator.TONE_PROP_ACK, 420)
+                    }
+                },contentAlignment=Alignment.Center) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(count.toString(),fontSize=39.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     Text("اضغط للتسبيح",fontSize=12.sp,color=Color(0xFFFFE8B5))
