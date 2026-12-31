@@ -1,6 +1,6 @@
 package com.medhat.dhikri
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility\nimport androidx.compose.animation.fadeIn\nimport androidx.compose.animation.fadeOut\nimport androidx.compose.animation.slideInVertically\nimport androidx.compose.animation.slideOutVertically\nimport androidx.compose.ui.focus.onFocusChanged\nimport androidx.compose.foundation.lazy.rememberLazyListState\nimport androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,7 +66,7 @@ private fun loadQuranAyat(context: android.content.Context): List<QuranAyah> {
 @Composable
 internal fun QuranScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()\n    val listState = rememberLazyListState()\n    val showSearchOnScroll = rememberShowSearchOnDownScroll(listState)\n    var searchFocused by remember { mutableStateOf(false) }
     val ayat = remember { runCatching { loadQuranAyat(context) }.getOrNull().orEmpty() }
     var selectedSurah by remember { mutableIntStateOf(1) }
     var search by remember { mutableStateOf("") }
@@ -109,7 +109,21 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                 }, modifier = Modifier.fillMaxWidth()) { Text("تنزيل سورة ${quranSurahNames[selectedSurah - 1]} دون إنترنت") }
                 if (downloadMessage.isNotBlank()) Text(downloadMessage, color = Color(0xFF9BC6A4), fontSize = 12.sp)
             }
-            OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث في آيات القرآن") })
+            AnimatedVisibility(
+                visible = showSearchOnScroll || searchFocused,
+                enter = fadeIn() + slideInVertically { -it / 3 },
+                exit = fadeOut() + slideOutVertically { -it / 3 }
+            ) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B)), shape = RoundedCornerShape(14.dp)) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        modifier = Modifier.fillMaxWidth().padding(6.dp).onFocusChanged { searchFocused = it.isFocused },
+                        singleLine = true,
+                        placeholder = { Text("ابحث في آيات القرآن") }
+                    )
+                }
+            }
             if (search.isBlank()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     quranSurahNames.forEachIndexed { index, name ->
@@ -120,7 +134,7 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                 }
             } else Text("نتائج البحث: ${filtered.size} آية في ${grouped.size} سورة", color = Color(0xFFD5B36A), fontSize = 12.sp)
 
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 grouped.forEach { (surahNumber, verses) ->
                     item(key = "surah-$surahNumber") {
                         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B))) {
