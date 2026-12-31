@@ -392,7 +392,196 @@ class MainActivity:ComponentActivity() {
             }
         ) { scaffoldPadding ->
             Column(Modifier.fillMaxSize().padding(scaffoldPadding).background(Brush.verticalGradient(listOf(Color(0xFF09251B),Color(0xFF071710),Color(0xFF102B21)))).padding(14.dp)) {
-        }
+            Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF174331))) {
+                Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF1D503B),Color(0xFF0E3022)))).padding(18.dp),
+                    horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("ذِكري",fontSize=30.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold)
+                        Text("رفيق أذكارك الصوتية",color=Color(0xFFE3EFE6),fontSize=13.sp)
+                        Text("تذكّر • استمع • اطمئن",color=Color(0xFFB8D5C1),fontSize=11.sp)
+                    }
+                    Text("☾",fontSize=48.sp,color=Color(0xFFFFD98B))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if(selectedSection=="الرئيسية") {
+            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                item { DayTimeline(reminders,morning,sleep) { r ->
+                    editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName
+                    startTime=r.startTime;endTime=r.endTime;mode=r.mode;dayOfWeek=r.dayOfWeek;dayOfMonth=r.dayOfMonth
+                    interval=r.intervalMinutes.toString();count=r.count.toString()
+                    message="تم تحميل التذكير للتعديل."
+                } }
+                item {
+                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("إضافة تذكير مستقل",color=Color(0xFFD5B36A),fontSize=20.sp)
+                            OutlinedTextField(phrase,{phrase=it},label={Text("اسم التذكير (للعرض فقط، لن يتم نطقه)")},modifier=Modifier.fillMaxWidth())
+                            Text("اختر التسجيل الذي سيُشغَّل لهذا التذكير",color=Color.White)
+                            Text(draftName,color=Color(0xFFD5B36A))
+                            Button(onClick={picker.launch(arrayOf("audio/*"))},modifier=Modifier.fillMaxWidth()){Text("اختيار تسجيل من الهاتف")}
+                            TimeSelectField("وقت التشغيل",startTime){startTime=it}
+                            if(mode=="interval") TimeSelectField("وقت إيقاف التذكير اليومي",endTime){endTime=it}
+                            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                listOf("interval" to "دوري","daily" to "يومي","weekly" to "أسبوعي","monthly" to "شهري").forEach { (key,label) ->
+                                    FilterChip(selected=mode==key,onClick={mode=key},label={Text(label)})
+                                }
+                            }
+                            if(mode=="weekly") {
+                                Text("يوم التكرار",color=Color.White)
+                                Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    listOf("إث","ثل","أر","خم","جم","سب","أح").forEachIndexed { i,label ->
+                                        FilterChip(selected=dayOfWeek==i+1,onClick={dayOfWeek=i+1},label={Text(label)})
+                                    }
+                                }
+                            }
+                            if(mode=="monthly") OutlinedTextField(dayOfMonth.toString(),{dayOfMonth=(it.filter(Char::isDigit).toIntOrNull()?:1).coerceIn(1,31)},label={Text("يوم الشهر (1–31)")},modifier=Modifier.fillMaxWidth())
+                            if(mode=="interval") OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(5)},label={Text("الفاصل بالدقائق")},modifier=Modifier.fillMaxWidth())
+                            OutlinedTextField(count,{count=it.filter(Char::isDigit).take(5)},label={Text("عدد مرات تشغيل التسجيل في كل مرة")},modifier=Modifier.fillMaxWidth())
+                            Button(onClick={
+                                val t=parseTime(startTime);val every=interval.toIntOrNull();val n=count.toIntOrNull()
+                                when {
+                                    phrase.isBlank()->message="اكتب اسم الذكر"
+                                    draftAudio.isBlank()->message="اختار تسجيلًا لهذا التذكير"
+                                    t==null->message="اكتب الموعد بصيغة 24 ساعة مثل 08:30"
+                                    mode=="interval"&&parseTime(endTime)==null->message="حدد وقت إيقاف صحيحًا"
+                                    mode=="interval"&&(every==null||every<1||every>1440)->message="حدد فاصلًا من دقيقة إلى 1440 دقيقة"
+                                    mode=="interval"&&every!!>0&&parseTime(endTime)==t->message="وقت الإيقاف يساوي وقت البداية؛ اختر وقتًا مختلفًا"
+                                    n==null||n<1->message="حدد عدد مرات التشغيل"
+                                    else->{
+                                        val id=editingId ?: (System.currentTimeMillis()%2_000_000_000).toInt()
+                                        val r=Reminder(id,phrase.trim(),draftAudio,draftName,startTime,if(mode=="interval")every!! else 1440,n,mode=mode,endTime=if(mode=="interval")endTime else startTime,dayOfWeek=dayOfWeek,dayOfMonth=dayOfMonth)
+                                        reminders=if(editingId==null) reminders+r else reminders.map { if(it.id==id) r.copy(enabled=it.enabled) else it }
+                                        saveReminders(this@MainActivity,reminders)
+                                        phrase="سُبْحَانَ اللَّهِ";draftAudio="";draftName="لم يتم اختيار تسجيل لهذا التذكير";startTime="08:00";endTime="23:00";interval="30";count="33";mode="interval";editingId=null
+                                        message="تم حفظ التذكير وإعادة حساب مواعيده على الجدول اليومي"
+                                    }
+                                }
+                            },modifier=Modifier.fillMaxWidth()){Text(if(editingId==null)"＋ حفظ التذكير" else "حفظ التعديلات")}
+                        }
+                    }
+                }
+                item { Text("التذكيرات المحفوظة (${reminders.size})",color=Color(0xFFD5B36A),fontSize=20.sp) }
+                items(reminders,key={it.id}) { r ->
+                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                            Text(r.text,color=Color.White,fontSize=18.sp)
+                            Text("التسجيل: ${r.audioName}",color=Color(0xFFD5B36A))
+                            Text(when(r.mode) {
+                                "daily" -> "يوميًا الساعة ${r.startTime}"
+                                "weekly" -> "أسبوعيًا يوم ${listOf("","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","الأحد")[r.dayOfWeek]} الساعة ${r.startTime}"
+                                "monthly" -> "شهريًا يوم ${r.dayOfMonth} الساعة ${r.startTime}"
+                                else -> "من ${r.startTime} إلى ${r.endTime} • كل ${r.intervalMinutes} دقيقة"
+                            },color=Color.White)
+                            Text("التسجيل يعاد تشغيله ${r.count} مرة في الموعد",color=Color.White)
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick={editingId=r.id;phrase=r.text;draftAudio=r.audio;draftName=r.audioName;startTime=r.startTime;endTime=r.endTime;mode=r.mode;dayOfWeek=r.dayOfWeek;dayOfMonth=r.dayOfMonth;interval=r.intervalMinutes.toString();count=r.count.toString();message="تم تحميل التذكير للتعديل"}){Text("تعديل")}
+                                TextButton(onClick={Media3PlaybackService.start(this@MainActivity,r.audio,r.text,r.count,prefs(this@MainActivity).getInt("playback_volume",80));message="بدأ اختبار الصوت والتشغيل الآن"}){Text("اختبار الآن")}
+                                TextButton(onClick={val updated=reminders.map{if(it.id==r.id)it.copy(enabled=!it.enabled)else it};reminders=updated;saveReminders(this@MainActivity,updated)}){Text(if(r.enabled)"إيقاف التذكير" else "تفعيل التذكير")}
+                                TextButton(onClick={reminders=reminders.filterNot{it.id==r.id};saveReminders(this@MainActivity,reminders)}){Text("حذف")}
+                            }
+                        }
+                    }
+                }
+            }
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
+                    when(selectedSection) {
+                        "الأذكار" -> AdhkarLibraryScreen(Modifier.fillMaxSize()) { audio, name ->
+                            draftAudio=audio
+                            draftName=name
+                            phrase=name.substringBefore(" - ").ifBlank { "تسجيل أذكار" }
+                            selectedSection="الرئيسية"
+                            message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."
+                        }
+                        "المكتبة" -> LibraryScreen(Modifier.fillMaxSize()) { audio, name ->
+                            draftAudio=audio;draftName=name;phrase=name.substringBefore(" - ").ifBlank { "تسجيل أذكار" };selectedSection="الرئيسية";message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."
+                        }
+                        "القرآن" -> QuranScreen(Modifier.fillMaxSize())
+                        "السبحة" -> TasbihScreen(Modifier.fillMaxSize())
+                        "المساعد" -> OfflineAssistantScreen(Modifier.fillMaxSize())
+                        "الأحاديث" -> HadithScreen(Modifier.fillMaxSize())
+                        "الإعدادات" -> LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            item { Text("الإعدادات",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold) }
+                            item {
+                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Text("إعدادات الصوت",color=Color(0xFFD5B36A),fontSize=19.sp)
+                                        Text("مستوى صوت التسجيلات: ${playbackVolume.toInt()}%",color=Color.White)
+                                        Slider(value=playbackVolume,onValueChange={playbackVolume=it},valueRange=0f..100f,onValueChangeFinished={prefs(this@MainActivity).edit().putInt("playback_volume",playbackVolume.toInt()).apply()})
+                                    }
+                                }
+                            }
+                            item {
+                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Text("التذكيرات والعمل في الخلفية",color=Color(0xFFD5B36A),fontSize=19.sp)
+                                        Text("الإشعارات: ${if(notificationsEnabled) "مسموحة" else "غير مسموحة"}",color=if(notificationsEnabled) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
+                                        Text("المنبهات الدقيقة: ${if(exactAlarmsEnabled) "مسموحة" else "تحتاج تفعيلًا"}",color=if(exactAlarmsEnabled) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
+                                        Text("استثناء البطارية: ${if(batteryExempt) "مفعّل" else "غير مفعّل"}",color=if(batteryExempt) Color(0xFF9BC6A4) else Color(0xFFFFB4AB))
+                                        Button(onClick={
+                                            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                                                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
+                                        },modifier=Modifier.fillMaxWidth()){Text(if(notificationsEnabled) "إعدادات الإشعارات" else "السماح بالإشعارات")}
+                                        Button(onClick={
+                                            if(Build.VERSION.SDK_INT>=31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+                                                val i=Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(Uri.parse("package:"+packageName))
+                                                runCatching { exactAlarmLauncher.launch(i) }.onFailure { message="تعذر فتح إعداد المنبهات الدقيقة" }
+                                            } else { permissionRefresh++;message="المنبهات الدقيقة مفعّلة بالفعل" }
+                                        },modifier=Modifier.fillMaxWidth()){Text("إعداد المنبهات الدقيقة")}
+                                        Button(onClick={
+                                            val pm=getSystemService(PowerManager::class.java)
+                                            if(Build.VERSION.SDK_INT>=23 && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                                                val i=Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:"+packageName))
+                                                runCatching { batteryOptimizationLauncher.launch(i) }.onFailure { batteryOptimizationLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                                            } else message="التطبيق مستثنى بالفعل من تحسين البطارية"
+                                        },modifier=Modifier.fillMaxWidth()){Text("السماح بالعمل دون تحسين البطارية")}
+                                        Text("على هواتف POCO وXiaomi، راجع أيضًا التشغيل التلقائي وعدم تقييد البطارية من إعدادات النظام.",color=Color.White,fontSize=12.sp)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Text("جدول النشاط والنوم",color=Color(0xFFD5B36A),fontSize=19.sp)
+                                        TimeSelectField("إعادة التفعيل صباحًا",morning){morning=it}
+                                        TimeSelectField("إيقاف وقت النوم",sleep){sleep=it}
+                                        Button(onClick={
+                                            val m=parseTime(morning);val s=parseTime(sleep)
+                                            if(m==null||s==null)message="حدد وقتًا صحيحًا"
+                                            else if(m==s)message="وقت الاستيقاظ والنوم لازم يكونوا مختلفين"
+                                            else {prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply();ReminderScheduler.syncActiveWindow(this@MainActivity);ReminderScheduler.powerTimes(this@MainActivity);ReminderScheduler.reschedule(this@MainActivity,readReminders(this@MainActivity));message="تم حفظ مواعيد النوم والاستيقاظ"}
+                                        },modifier=Modifier.fillMaxWidth()){Text("حفظ مواعيد النوم")}
+                                    }
+                                }
+                            }
+                            item {
+                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Text("مكتبة الأذكار",color=Color(0xFFD5B36A),fontSize=19.sp)
+                                        Text("أذكار الصباح والمساء والنوم وبعد الصلاة، مع تسجيلات متعددة قابلة للتنزيل.",color=Color.White)
+                                        Button(onClick={navigationHistory.add(selectedSection);selectedSection="المكتبة"},modifier=Modifier.fillMaxWidth()){Text("فتح المكتبة")}
+                                    }
+                                }
+                            }
+                            item {
+                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                        Text("مساعد الورد الذكي",color=Color(0xFFD5B36A),fontSize=19.sp)
+                                        Text("إنشاء ورد تسبيح يومي بأوامر عربية مع اختيار تسجيل ذكر مفرد من المكتبة المشتركة.",color=Color.White)
+                                        Button(onClick={navigationHistory.add(selectedSection);selectedSection="المساعد"},modifier=Modifier.fillMaxWidth()){Text("فتح المساعد الذكي")}
+                                    }
+                                }
+                            }
+                        }
+                        else -> Text("اختر قسمًا من شريط التنقل",fontSize=20.sp,color=Color(0xFFFFD98B))
+                    }
+                }
+            }
+            }
             if(message.isNotBlank())Text(message,color=Color(0xFF9BC6A4),modifier=Modifier.padding(6.dp))
 }
+        }
     }
+}
