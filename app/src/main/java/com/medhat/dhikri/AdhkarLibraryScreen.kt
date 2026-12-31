@@ -47,7 +47,7 @@ private val adhkarAudioTracks = listOf(
 )
 
 @Composable
-fun AdhkarLibraryScreen(modifier: Modifier = Modifier) {
+fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String, String) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val gold = Color(0xFFFFD98B)
     val card = Color(0xFF17352B)
@@ -144,6 +144,19 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier) {
                                     Media3PlaybackService.start(context, uri, track.title + " - " + track.reciter, 1, context.getSharedPreferences("dhikri_settings", Context.MODE_PRIVATE).getInt("playback_volume", 80))
                                     message = if (localFile.exists()) "تشغيل النسخة المحفوظة دون إنترنت" else "بدأ التشغيل عبر الإنترنت"
                                 }) { Text("تشغيل") }
+                                OutlinedButton(onClick = {
+                                    val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
+                                    context.getSharedPreferences("dhikri_settings", Context.MODE_PRIVATE).edit()
+                                        .putString("tasbih_default_voice_uri", uri)
+                                        .putString("tasbih_default_voice_name", track.reciter)
+                                        .apply()
+                                    message = "تم تعيين هذا الصوت كصوت افتراضي للسبحة. يمكنك تخصيص صوت مختلف لكل ذكر."
+                                }) { Text("صوت السبحة") }
+                                OutlinedButton(onClick = {
+                                    val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
+                                    onUseForReminder(uri, track.title + " - " + track.reciter)
+                                    message = "تم اختيار التسجيل للتذكير. ارجع للرئيسية لحفظ موعده."
+                                }) { Text("للتذكير") }
                                 OutlinedButton(onClick = {
                                     if (localFile.exists() && localFile.length() > 0) message = "التسجيل محفوظ بالفعل"
                                     else {
