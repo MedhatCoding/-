@@ -519,7 +519,7 @@ class MainActivity:ComponentActivity() {
                         "الأذكار" -> AdhkarLibraryScreen(Modifier.fillMaxSize()) { audio, name ->
                             draftAudio=audio
                             draftName=name
-                            phrase="تسجيل أذكار"
+                            phrase=name.substringBefore(" - ").ifBlank { "تسجيل أذكار" }
                             selectedSection="الرئيسية"
                             message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."
                         }
