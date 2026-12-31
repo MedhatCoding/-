@@ -455,12 +455,12 @@ class MainActivity:ComponentActivity() {
                             selectedSection="الرئيسية"
                             message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."
                         }
-                        "القرآن" -> QuranScreen(Modifier.fillMaxSize())
+                        "المكتبة" -> LibraryScreen(Modifier.fillMaxSize()) { audio, name ->\n                            draftAudio=audio;draftName=name;phrase=name.substringBefore(" - ").ifBlank { "تسجيل أذكار" };selectedSection="الرئيسية";message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."\n                        }\n                        "القرآن" -> QuranScreen(Modifier.fillMaxSize())
                         "السبحة" -> TasbihScreen(Modifier.fillMaxSize())
                         "المساعد" -> OfflineAssistantScreen(Modifier.fillMaxSize())
                         "الأحاديث" -> HadithScreen(Modifier.fillMaxSize())
-                        "المزيد" -> LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            item { Text("المزيد والإعدادات",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold) }
+                        "الإعدادات" -> LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            item { Text("الإعدادات",fontSize=24.sp,color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold) }
                             item {
                                 Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -519,7 +519,7 @@ class MainActivity:ComponentActivity() {
                                     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Text("مكتبة الأذكار",color=Color(0xFFD5B36A),fontSize=19.sp)
                                         Text("أذكار الصباح والمساء والنوم وبعد الصلاة، مع تسجيلات متعددة قابلة للتنزيل.",color=Color.White)
-                                        Button(onClick={navigationHistory.add(selectedSection);selectedSection="الأذكار"},modifier=Modifier.fillMaxWidth()){Text("فتح مكتبة الأذكار")}
+                                        Button(onClick={navigationHistory.add(selectedSection);selectedSection="المكتبة"},modifier=Modifier.fillMaxWidth()){Text("فتح المكتبة")}
                                     }
                                 }
                             }
@@ -546,7 +546,7 @@ class MainActivity:ComponentActivity() {
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    listOf("الرئيسية","القرآن","السبحة","الأحاديث","المزيد").forEach { item ->
+                    listOf("الرئيسية","القرآن","السبحة","الأحاديث","المكتبة","الإعدادات").forEach { item ->
                         val selected = selectedSection == item
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
@@ -558,7 +558,7 @@ class MainActivity:ComponentActivity() {
                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text(when(item) { "الرئيسية" -> "⌂"; "القرآن" -> "۞"; "السبحة" -> "◉"; "الأحاديث" -> "✦"; else -> "⋯" },
+                            Text(when(item) { "الرئيسية" -> "⌂"; "القرآن" -> "۞"; "السبحة" -> "◉"; "الأحاديث" -> "✦"; "المكتبة" -> "▣"; else -> "⚙" },
                                 fontSize = 21.sp, color = if (selected) Color(0xFFFFD98B) else Color(0xFFB8D5C1))
                             Text(item, fontSize = 10.sp, color = if (selected) Color(0xFFFFD98B) else Color(0xFFB8D5C1),
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
