@@ -516,7 +516,13 @@ class MainActivity:ComponentActivity() {
             } else {
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
                     when(selectedSection) {
-                        "الأذكار" -> AdhkarLibraryScreen(Modifier.fillMaxSize())
+                        "الأذكار" -> AdhkarLibraryScreen(Modifier.fillMaxSize()) { audio, name ->
+                            draftAudio=audio
+                            draftName=name
+                            phrase="تسجيل أذكار"
+                            selectedSection="الرئيسية"
+                            message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."
+                        }
                         "القرآن" -> QuranScreen(Modifier.fillMaxSize())
                         "السبحة" -> TasbihScreen(Modifier.fillMaxSize())
                         "المساعد" -> OfflineAssistantScreen(Modifier.fillMaxSize())
