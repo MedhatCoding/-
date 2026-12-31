@@ -25,7 +25,7 @@ import org.json.JSONObject
 import java.io.File
 
 @Composable
-fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String, String) -> Unit = { _, _ -> }, initialMode: String = "النصوص") {
+fun AdhkarLibraryScreen(modifier: Modifier = Modifier, initialMode: String = "النصوص", onUseForReminder: (String, String) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val gold = Color(0xFFFFD98B)
     val card = Color(0xFF17352B)
