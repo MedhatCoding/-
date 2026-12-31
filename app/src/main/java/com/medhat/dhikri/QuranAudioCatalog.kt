@@ -31,11 +31,23 @@ internal object QuranAudioCatalog {
         QuranReciter("ar.saoodshuraym", "سعود الشريم", "64"),
         QuranReciter("ar.shaatree", "أبو بكر الشاطري", "128"),
         QuranReciter("ar.hudhaify", "علي الحذيفي", "128"),
-        QuranReciter("ar.ahmedajamy", "أحمد العجمي", "128")
+        QuranReciter("ar.ahmedajamy", "أحمد العجمي", "128"),
+        QuranReciter("ar.yasseraldosari", "ياسر الدوسري", "quran-project-4")
     )
 
-    fun ayahUrl(reciter: QuranReciter, globalAyah: Int): String =
-        "https://cdn.islamic.network/quran/audio/${reciter.cdnFolder}/${reciter.id}/$globalAyah.mp3"
+    fun ayahUrl(reciter: QuranReciter, globalAyah: Int): String {
+        if (reciter.id == "ar.yasseraldosari") {
+            var remaining = globalAyah
+            var surah = 1
+            while (surah <= surahAyahCounts.size && remaining > surahAyahCounts[surah - 1]) {
+                remaining -= surahAyahCounts[surah - 1]
+                surah++
+            }
+            require(surah <= 114 && remaining in 1..surahAyahCounts[surah - 1]) { "Invalid global ayah: $globalAyah" }
+            return "https://the-quran-project.github.io/Quran-Audio/Data/4/${surah}_${remaining}.mp3"
+        }
+        return "https://cdn.islamic.network/quran/audio/${reciter.cdnFolder}/${reciter.id}/$globalAyah.mp3"
+    }
 
     private fun prefs(context: Context) =
         context.getSharedPreferences("dhikri_settings", Context.MODE_PRIVATE)
