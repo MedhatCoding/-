@@ -1,0 +1,91 @@
+package com.medhat.dhikri
+
+import android.content.Context
+import android.net.Uri
+import java.io.File
+import org.json.JSONObject
+
+/** One shared catalogue for reminders, the tasbih and future voice-enabled features. */
+internal data class AdhkarAudioTrack(
+    val id: Int,
+    val title: String,
+    val category: String,
+    val reciter: String,
+    val fileName: String,
+    val replacementPath: String? = null
+) {
+    val url: String get() = "https://archive.org/download/makkah-live.-net-athkar-01/$fileName"
+}
+
+internal object SharedAudioLibrary {
+    private const val PREFS = "dhikri_shared_audio"
+    private const val META_KEY = "track_metadata"
+    private val defaults = listOf(
+        AdhkarAudioTrack(1, "أذكار الاستيقاظ من النوم", "الاستيقاظ", "مشاري العفاسي", "MakkahLive.Net_athkar_01.mp3"),
+        AdhkarAudioTrack(2, "أذكار اليوم والليلة", "عام", "ناصر القطامي", "MakkahLive.Net_athkar_02.mp3"),
+        AdhkarAudioTrack(3, "أذكار الصباح", "الصباح", "مشاري العفاسي", "MakkahLive.Net_athkar_03.mp3"),
+        AdhkarAudioTrack(4, "أذكار المساء", "المساء", "مشاري العفاسي", "MakkahLive.Net_athkar_04.mp3"),
+        AdhkarAudioTrack(5, "أذكار الصباح", "الصباح", "فارس عباد", "MakkahLive.Net_athkar_05.mp3"),
+        AdhkarAudioTrack(6, "أذكار المساء", "المساء", "فارس عباد", "MakkahLive.Net_athkar_06.mp3"),
+        AdhkarAudioTrack(7, "أذكار الصباح", "الصباح", "محمد جبريل", "MakkahLive.Net_athkar_07.mp3"),
+        AdhkarAudioTrack(8, "أذكار المساء", "المساء", "محمد جبريل", "MakkahLive.Net_athkar_08.mp3"),
+        AdhkarAudioTrack(9, "أذكار الصباح", "الصباح", "غير مذكور بالمصدر", "MakkahLive.Net_athkar_09.mp3"),
+        AdhkarAudioTrack(10, "أذكار المساء", "المساء", "غير مذكور بالمصدر", "MakkahLive.Net_athkar_10.mp3"),
+        AdhkarAudioTrack(11, "أذكار ما قبل النوم", "النوم", "مشاري العفاسي", "MakkahLive.Net_athkar_11.mp3")
+    )
+    private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun tracks(context: Context): List<AdhkarAudioTrack> {
+        val metadata = runCatching { JSONObject(preferences(context).getString(META_KEY, "{}") ?: "{}") }
+            .getOrDefault(JSONObject())
+        return defaults.map { base ->
+            val item = metadata.optJSONObject(base.id.toString()) ?: JSONObject()
+            base.copy(
+                title = item.optString("title", base.title).ifBlank { base.title },
+                category = item.optString("category", base.category).ifBlank { base.category },
+                reciter = item.optString("reciter", base.reciter).ifBlank { base.reciter },
+                replacementPath = item.optString("replacementPath").takeIf { it.isNotBlank() }
+            )
+        }
+    }
+
+    fun saveMetadata(context: Context, id: Int, title: String, reciter: String, category: String) {
+        require(title.isNotBlank()) { "اسم التسجيل مطلوب" }
+        val prefs = preferences(context)
+        val metadata = runCatching { JSONObject(prefs.getString(META_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val item = metadata.optJSONObject(id.toString()) ?: JSONObject()
+        item.put("title", title.trim()).put("reciter", reciter.trim().ifBlank { "غير محدد" })
+            .put("category", category.trim().ifBlank { "عام" })
+        metadata.put(id.toString(), item)
+        prefs.edit().putString(META_KEY, metadata.toString()).apply()
+    }
+
+    fun replaceAudio(context: Context, id: Int, source: Uri, displayName: String?): File {
+        require(defaults.any { it.id == id }) { "رقم التسجيل غير معروف" }
+        val folder = File(context.filesDir, "shared_adhkar_audio").apply { mkdirs() }
+        val extension = displayName?.substringAfterLast('.', "mp3")?.lowercase()
+            ?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "mp3"
+        val destination = File(folder, "track_${id}_${System.currentTimeMillis()}.$extension")
+        context.contentResolver.openInputStream(source)?.use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("تعذر قراءة التسجيل المحدد")
+        require(destination.length() > 0L) { "ملف التسجيل فارغ" }
+        val prefs = preferences(context)
+        val metadata = runCatching { JSONObject(prefs.getString(META_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val item = metadata.optJSONObject(id.toString()) ?: JSONObject()
+        item.put("replacementPath", destination.absolutePath)
+        metadata.put(id.toString(), item)
+        prefs.edit().putString(META_KEY, metadata.toString()).apply()
+        return destination
+    }
+
+    fun localFile(context: Context, track: AdhkarAudioTrack): File? {
+        val replacement = track.replacementPath?.let { File(it) }
+        if (replacement?.isFile == true && replacement.length() > 0L) return replacement
+        val downloaded = File(context.getExternalFilesDir(null), "adhkar_audio/${track.fileName}")
+        return downloaded.takeIf { it.isFile && it.length() > 0L }
+    }
+
+    fun audioUri(context: Context, track: AdhkarAudioTrack): String =
+        localFile(context, track)?.let { Uri.fromFile(it).toString() } ?: track.url
+}
