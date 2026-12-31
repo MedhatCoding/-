@@ -3,6 +3,8 @@ package com.medhat.dhikri
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,30 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 import java.io.File
-
-private data class AdhkarAudioTrack(
-    val id: Int,
-    val title: String,
-    val category: String,
-    val reciter: String,
-    val fileName: String
-) {
-    val url: String get() = "https://archive.org/download/makkah-live.-net-athkar-01/$fileName"
-}
-
-private val adhkarAudioTracks = listOf(
-    AdhkarAudioTrack(1, "أذكار الاستيقاظ من النوم", "الاستيقاظ", "مشاري العفاسي", "MakkahLive.Net_athkar_01.mp3"),
-    AdhkarAudioTrack(2, "أذكار اليوم والليلة", "عام", "ناصر القطامي", "MakkahLive.Net_athkar_02.mp3"),
-    AdhkarAudioTrack(3, "أذكار الصباح", "الصباح", "مشاري العفاسي", "MakkahLive.Net_athkar_03.mp3"),
-    AdhkarAudioTrack(4, "أذكار المساء", "المساء", "مشاري العفاسي", "MakkahLive.Net_athkar_04.mp3"),
-    AdhkarAudioTrack(5, "أذكار الصباح", "الصباح", "فارس عباد", "MakkahLive.Net_athkar_05.mp3"),
-    AdhkarAudioTrack(6, "أذكار المساء", "المساء", "فارس عباد", "MakkahLive.Net_athkar_06.mp3"),
-    AdhkarAudioTrack(7, "أذكار الصباح", "الصباح", "محمد جبريل", "MakkahLive.Net_athkar_07.mp3"),
-    AdhkarAudioTrack(8, "أذكار المساء", "المساء", "محمد جبريل", "MakkahLive.Net_athkar_08.mp3"),
-    AdhkarAudioTrack(9, "أذكار الصباح", "الصباح", "غير مذكور بالمصدر", "MakkahLive.Net_athkar_09.mp3"),
-    AdhkarAudioTrack(10, "أذكار المساء", "المساء", "غير مذكور بالمصدر", "MakkahLive.Net_athkar_10.mp3"),
-    AdhkarAudioTrack(11, "أذكار ما قبل النوم", "النوم", "مشاري العفاسي", "MakkahLive.Net_athkar_11.mp3")
-)
 
 @Composable
 fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String, String) -> Unit = { _, _ -> }) {
@@ -85,6 +63,25 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
         }.getOrDefault(emptyList())
     }
     val audioFolder = remember { File(context.getExternalFilesDir(null), "adhkar_audio").apply { mkdirs() } }
+    var audioRefresh by remember { mutableIntStateOf(0) }
+    val adhkarAudioTracks = remember(audioRefresh) { SharedAudioLibrary.tracks(context) }
+    var editingTrack by remember { mutableStateOf<AdhkarAudioTrack?>(null) }
+    var editingTitle by remember { mutableStateOf("") }
+    var editingReciter by remember { mutableStateOf("") }
+    var editingCategory by remember { mutableStateOf("") }
+    val replacementPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val target = editingTrack
+        if (uri != null && target != null) {
+            runCatching {
+                val displayName = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).coerceAtLeast(0)) else null
+                }
+                SharedAudioLibrary.replaceAudio(context, target.id, uri, displayName)
+                audioRefresh++
+                message = "تم استبدال ملف التسجيل ${target.id} وحفظه في المكتبة المشتركة."
+            }.onFailure { message = "تعذر استبدال التسجيل: ${it.message}" }
+        }
+    }
     var reviewStates by remember {
         mutableStateOf(adhkarAudioTracks.associate { track ->
             track.id.toString() to context.getSharedPreferences("adhkar_audio_review", Context.MODE_PRIVATE)
@@ -101,6 +98,37 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
         "approved" -> "صحيح ومعتمد"
         "needs_change" -> "يحتاج تعديل"
         else -> "لم تتم مراجعته"
+    }
+
+    if (editingTrack != null) {
+        AlertDialog(
+            onDismissRequest = { editingTrack = null },
+            title = { Text("تعديل بيانات التسجيل رقم ${editingTrack!!.id}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(editingTitle, { editingTitle = it }, label = { Text("اسم التسجيل") }, singleLine = true)
+                    OutlinedTextField(editingReciter, { editingReciter = it }, label = { Text("القارئ") }, singleLine = true)
+                    OutlinedTextField(editingCategory, { editingCategory = it }, label = { Text("التصنيف") }, singleLine = true)
+                    OutlinedButton(onClick = { replacementPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("استبدال ملف الصوت من الهاتف")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = editingTrack
+                    if (target != null) {
+                        runCatching {
+                            SharedAudioLibrary.saveMetadata(context, target.id, editingTitle, editingReciter, editingCategory)
+                            audioRefresh++
+                            message = "تم حفظ بيانات التسجيل في المكتبة المشتركة."
+                            editingTrack = null
+                        }.onFailure { message = "تعذر حفظ البيانات: ${it.message}" }
+                    }
+                }) { Text("حفظ") }
+            },
+            dismissButton = { TextButton(onClick = { editingTrack = null }) { Text("إلغاء") } }
+        )
     }
 
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -174,7 +202,7 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                         else -> true
                     }
                 }, key = { it.id }) { track ->
-                    val localFile = File(audioFolder, track.fileName)
+                    val localFile = SharedAudioLibrary.localFile(context, track) ?: File(audioFolder, track.fileName)
                     val reviewState = reviewStates[track.id.toString()] ?: "pending"
                     Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -187,9 +215,15 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                                 color = Color.LightGray, fontSize = 11.sp
                             )
                             Text(if (localFile.exists() && localFile.length() > 0) "محفوظ على الهاتف • يعمل دون إنترنت" else "متاح للتشغيل عبر الإنترنت والتنزيل", color = if (localFile.exists() && localFile.length() > 0) Color(0xFF9BC6A4) else Color.LightGray, fontSize = 11.sp)
+                            OutlinedButton(onClick = {
+                                editingTrack = track
+                                editingTitle = track.title
+                                editingReciter = track.reciter
+                                editingCategory = track.category
+                            }, modifier = Modifier.fillMaxWidth()) { Text("تعديل الاسم والقارئ والتصنيف أو استبدال التسجيل") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
-                                    val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
+                                    val uri = SharedAudioLibrary.audioUri(context, track)
                                     Media3PlaybackService.start(context, uri, track.title + " - " + track.reciter, 1, context.getSharedPreferences("dhikri_settings", Context.MODE_PRIVATE).getInt("playback_volume", 80))
                                     message = if (localFile.exists()) "بدأ تشغيل النسخة المحفوظة" else "بدأ التشغيل عبر الإنترنت"
                                 }) { Text("استماع ومراجعة") }
