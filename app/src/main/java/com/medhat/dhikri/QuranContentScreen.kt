@@ -34,20 +34,28 @@ private val quranSurahNames = listOf(
     "المسد","الإخلاص","الفلق","الناس"
 )
 
+private val quranAyahCounts = intArrayOf(
+    7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,
+    112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,
+    54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,
+    14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,
+    29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,
+    11,8,3,9,5,4,7,3,6,3,5,4,5,6
+)
+
 private fun loadQuranAyat(context: android.content.Context): List<QuranAyah> {
-    val raw = context.assets.open("quran-uthmani.txt").bufferedReader(Charsets.UTF_8).use { it.readLines() }
+    // Tanzil Uthmani 1.1 is one verse per line, with comment/license lines beginning with #.
+    val verses = context.assets.open("quran-uthmani.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
+        lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+    }
+    check(verses.size == 6236) { "Quran asset integrity check failed: expected 6236 ayat, found ${verses.size}" }
     val result = ArrayList<QuranAyah>(6236)
-    raw.forEach { line ->
-        val parts = line.trim().split("|", limit = 3)
-        if (parts.size == 3) {
-            val surah = parts[0].toIntOrNull()
-            val ayah = parts[1].toIntOrNull()
-            if (surah != null && surah in 1..114 && ayah != null && ayah > 0 && parts[2].isNotBlank()) {
-                result.add(QuranAyah(surah, ayah, parts[2]))
-            }
+    var cursor = 0
+    quranAyahCounts.forEachIndexed { index, count ->
+        repeat(count) { ayahIndex ->
+            result.add(QuranAyah(index + 1, ayahIndex + 1, verses[cursor++]))
         }
     }
-    check(result.size == 6236) { "Quran asset integrity check failed: expected 6236 ayat, found ${result.size}" }
     return result
 }
 
@@ -57,50 +65,57 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
     val ayat = remember { runCatching { loadQuranAyat(context) }.getOrNull().orEmpty() }
     var selectedSurah by remember { mutableIntStateOf(1) }
     var search by remember { mutableStateOf("") }
+    var reciter by remember { mutableStateOf("ar.alafasy") }
+    var reciterMenu by remember { mutableStateOf(false) }
+    var playingAyah by remember { mutableIntStateOf(-1) }
+    val reciters = listOf("ar.alafasy" to "مشاري العفاسي", "ar.abdulbasitmurattal" to "عبدالباسط عبدالصمد", "ar.abdurrahmaansudais" to "عبدالرحمن السديس")
     val filtered = remember(ayat, selectedSurah, search) {
         if (search.isBlank()) ayat.filter { it.surah == selectedSurah }
         else ayat.filter { it.text.contains(search.trim(), ignoreCase = false) }
     }
+    val firstAyahBySurah = remember { IntArray(115).also { a -> for (i in 1..114) a[i] = a[i-1] + quranAyahCounts[i-1] } }
 
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("القرآن الكريم", color = Color(0xFFFFD98B), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("بالرسم العثماني • رواية حفص • يعمل دون إنترنت", color = Color.LightGray, fontSize = 12.sp)
+        Text("بالرسم العثماني • رواية حفص • النص يعمل دون إنترنت", color = Color.LightGray, fontSize = 12.sp)
         if (ayat.isEmpty()) {
-            Text("تعذر تحميل نص القرآن داخل التطبيق. تحقق من اكتمال تنزيل ملف Tanzil ثم أعد بناء التطبيق.", color = Color(0xFFFFAB91))
+            Text("ملف القرآن غير موجود أو لم يكتمل تضمينه في النسخة. أعد تثبيت آخر نسخة بعد اكتمال البناء.", color = Color(0xFFFFAB91))
         } else {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("ابحث في آيات القرآن") }
-            )
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("القارئ", color = Color(0xFFD5B36A))
+                Box {
+                    OutlinedButton(onClick = { reciterMenu = true }) { Text(reciters.first { it.first == reciter }.second) }
+                    DropdownMenu(expanded = reciterMenu, onDismissRequest = { reciterMenu = false }) {
+                        reciters.forEach { (id, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { reciter = id; reciterMenu = false }) }
+                    }
+                }
+            }
+            Text("التلاوة الصوتية تحتاج اتصالًا بالإنترنت. اختر آية واضغط استماع.", color = Color.LightGray, fontSize = 11.sp)
+            OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث في آيات القرآن") })
             if (search.isBlank()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     quranSurahNames.forEachIndexed { index, name ->
-                        Surface(
-                            color = if (selectedSurah == index + 1) Color(0xFF9B7A3B) else Color(0xFF17352B),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.clickable { selectedSurah = index + 1 }
-                        ) {
+                        Surface(color = if (selectedSurah == index + 1) Color(0xFF9B7A3B) else Color(0xFF17352B), shape = RoundedCornerShape(18.dp), modifier = Modifier.clickable { selectedSurah = index + 1 }) {
                             Text(name, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontSize = 13.sp)
                         }
                     }
                 }
-            } else {
-                Text("نتائج البحث: ${filtered.size}", color = Color(0xFFD5B36A), fontSize = 12.sp)
-            }
+            } else Text("نتائج البحث: ${filtered.size}", color = Color(0xFFD5B36A), fontSize = 12.sp)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (search.isBlank()) {
-                    item {
-                        Text("سورة ${quranSurahNames[selectedSurah - 1]}", color = Color(0xFFFFD98B), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+                if (search.isBlank()) item { Text("سورة ${quranSurahNames[selectedSurah - 1]}", color = Color(0xFFFFD98B), fontSize = 20.sp, fontWeight = FontWeight.Bold) }
                 items(filtered, key = { "${it.surah}:${it.ayah}" }) { verse ->
+                    val globalAyah = firstAyahBySurah[verse.surah] + verse.ayah
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text(verse.text, color = Color(0xFFFFF4D6), fontSize = 22.sp, lineHeight = 40.sp, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
-                            Text("${quranSurahNames[verse.surah - 1]} • آية ${verse.ayah}", color = Color(0xFF9BC6A4), fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text("${quranSurahNames[verse.surah - 1]} • آية ${verse.ayah}", color = Color(0xFF9BC6A4), fontSize = 12.sp)
+                                TextButton(onClick = {
+                                    playingAyah = globalAyah
+                                    val url = "https://cdn.islamic.network/quran/audio/128/$reciter/$globalAyah.mp3"
+                                    Media3PlaybackService.start(context, url, "سورة ${quranSurahNames[verse.surah - 1]} - آية ${verse.ayah}", 1, 80)
+                                }) { Text(if (playingAyah == globalAyah) "▶ استماع" else "استماع") }
+                            }
                         }
                     }
                 }
