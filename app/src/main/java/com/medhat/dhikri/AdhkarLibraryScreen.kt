@@ -69,7 +69,8 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
     var editingTitle by remember { mutableStateOf("") }
     var editingReciter by remember { mutableStateOf("") }
     var editingCategory by remember { mutableStateOf("") }
-    var editingTasbihVoice by remember { mutableStateOf(false) }\n    var newTrackReciter by remember { mutableStateOf("") }
+    var editingTasbihVoice by remember { mutableStateOf(false) }
+    var newTrackReciter by remember { mutableStateOf("") }
     val replacementPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val target = editingTrack
         if (uri != null && target != null) {
