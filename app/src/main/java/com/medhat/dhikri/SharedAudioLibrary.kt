@@ -12,7 +12,8 @@ internal data class AdhkarAudioTrack(
     val category: String,
     val reciter: String,
     val fileName: String,
-    val replacementPath: String? = null
+    val replacementPath: String? = null,
+    val tasbihVoice: Boolean = false
 ) {
     val url: String get() = "https://archive.org/download/makkah-live.-net-athkar-01/$fileName"
 }
@@ -44,18 +45,20 @@ internal object SharedAudioLibrary {
                 title = item.optString("title", base.title).ifBlank { base.title },
                 category = item.optString("category", base.category).ifBlank { base.category },
                 reciter = item.optString("reciter", base.reciter).ifBlank { base.reciter },
-                replacementPath = item.optString("replacementPath").takeIf { it.isNotBlank() }
+                replacementPath = item.optString("replacementPath").takeIf { it.isNotBlank() },
+                tasbihVoice = item.optBoolean("tasbihVoice", false)
             )
         }
     }
 
-    fun saveMetadata(context: Context, id: Int, title: String, reciter: String, category: String) {
+    fun saveMetadata(context: Context, id: Int, title: String, reciter: String, category: String, tasbihVoice: Boolean) {
         require(title.isNotBlank()) { "اسم التسجيل مطلوب" }
         val prefs = preferences(context)
         val metadata = runCatching { JSONObject(prefs.getString(META_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
         val item = metadata.optJSONObject(id.toString()) ?: JSONObject()
         item.put("title", title.trim()).put("reciter", reciter.trim().ifBlank { "غير محدد" })
             .put("category", category.trim().ifBlank { "عام" })
+            .put("tasbihVoice", tasbihVoice)
         metadata.put(id.toString(), item)
         prefs.edit().putString(META_KEY, metadata.toString()).apply()
     }
@@ -78,6 +81,8 @@ internal object SharedAudioLibrary {
         prefs.edit().putString(META_KEY, metadata.toString()).apply()
         return destination
     }
+
+    fun tasbihTracks(context: Context): List<AdhkarAudioTrack> = tracks(context).filter { it.tasbihVoice }
 
     fun localFile(context: Context, track: AdhkarAudioTrack): File? {
         val replacement = track.replacementPath?.let { File(it) }
