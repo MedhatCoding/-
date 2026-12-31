@@ -176,9 +176,9 @@ class Media3PlaybackService : MediaSessionService() {
         }
         val request = PlaybackRequest(
             uris = uris,
-            title = intent.getStringExtra(EXTRA_TITLE) ?: "ذِكري",
-            count = intent.getIntExtra(EXTRA_COUNT, 1).coerceAtLeast(1),
-            volume = intent.getIntExtra(EXTRA_VOLUME, 80).coerceIn(0, 100)
+            title = intent?.getStringExtra(EXTRA_TITLE) ?: "ذِكري",
+            count = (intent?.getIntExtra(EXTRA_COUNT, 1) ?: 1).coerceAtLeast(1),
+            volume = (intent?.getIntExtra(EXTRA_VOLUME, 80) ?: 80).coerceIn(0, 100)
         )
         // A second reminder must never replace an already playing long recording.
         // Queue it and start it only after the current recording and its repeats finish.
