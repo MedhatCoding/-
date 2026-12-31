@@ -91,6 +91,15 @@ internal object SharedAudioLibrary {
         return downloaded.takeIf { it.isFile && it.length() > 0L }
     }
 
+    /** Stable reference: reminders and voice features resolve the latest edited track at playback time. */
     fun audioUri(context: Context, track: AdhkarAudioTrack): String =
-        localFile(context, track)?.let { Uri.fromFile(it).toString() } ?: track.url
+        Uri.Builder().scheme("dhikri-audio").authority("track").appendPath(track.id.toString()).build().toString()
+
+    fun resolveUri(context: Context, raw: String): Uri {
+        val incoming = Uri.parse(raw)
+        if (incoming.scheme != "dhikri-audio" || incoming.host != "track") return incoming
+        val id = incoming.lastPathSegment?.toIntOrNull() ?: return incoming
+        val track = tracks(context).firstOrNull { it.id == id } ?: return incoming
+        return localFile(context, track)?.let { Uri.fromFile(it) } ?: Uri.parse(track.url)
+    }
 }
