@@ -266,12 +266,15 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         }
     }
     if (showSharedAudioPicker) {
-        val sharedTracks = remember { SharedAudioLibrary.tracks(context) }
+        val sharedTracks = remember { SharedAudioLibrary.tasbihTracks(context) }
         AlertDialog(
             onDismissRequest = { showSharedAudioPicker = false },
             title = { Text("مكتبة التسجيلات المشتركة") },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (sharedTracks.isEmpty()) {
+                        Text("لا توجد تسجيلات ذكر مفرد معتمدة للسبحة بعد. افتح المزيد ← مكتبة الأذكار ← التسجيلات، وعدّل تسجيلًا قصيرًا مناسبًا ثم فعّل خيار «تسجيل ذكر مفرد للسبحة». لا تستخدم تسجيلات الصباح أو المساء الطويلة هنا.", color = Color.White)
+                    }
                     sharedTracks.forEach { track ->
                         TextButton(
                             onClick = {
