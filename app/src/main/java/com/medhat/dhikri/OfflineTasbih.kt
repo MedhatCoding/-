@@ -57,7 +57,7 @@ private object TasbihPlan {
         val a=runCatching { JSONArray(prefs(c).getString(KEY,"[]")) }.getOrNull()?:JSONArray()
         return (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let { TasbihSession(it.getInt("minute"),it.getInt("count")) } }.getOrNull() }
     }
-    fun create(c:Context,goal:Int):List<TasbihSession> {
+    fun create(c:Context,goal:Int,audioUri:String,audioName:String):List<TasbihSession> {
         fun clock(s:String):Int? { val p=s.split(":");if(p.size!=2)return null;val h=p[0].toIntOrNull()?:return null;val m=p[1].toIntOrNull()?:return null;return if(h in 0..23&&m in 0..59) h*60+m else null }
         val start=clock(prefs(c).getString("morning","07:00")?:"07:00")?:420
         var end=clock(prefs(c).getString("sleep","23:00")?:"23:00")?:1380
@@ -65,7 +65,10 @@ private object TasbihPlan {
         val n=minOf(10,goal).coerceAtLeast(1)
         val sessions=(0 until n).map { i -> TasbihSession(start+(end-start)*(i+1)/(n+1),goal/n+if(i<goal%n)1 else 0) }
         val a=JSONArray();sessions.forEach { a.put(JSONObject().put("minute",it.minute).put("count",it.count)) }
-        prefs(c).edit().putString(KEY,a.toString()).apply()
+        prefs(c).edit().putString(KEY,a.toString())
+            .putString("tasbih_plan_audio_uri",audioUri)
+            .putString("tasbih_plan_audio_name",audioName)
+            .apply()
         sessions.forEachIndexed { i,s -> schedule(c,i,s) }
         return sessions
     }
@@ -99,6 +102,12 @@ class TasbihSessionReceiver:BroadcastReceiver() {
         val b=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(context,"tasbih_plan") else android.app.Notification.Builder(context)
         nm.notify(72000+index,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("موعد ورد التسبيح")
             .setContentText("حان وقت إنجاز "+count+" تسبيحة من وردك اليومي").setContentIntent(open).setAutoCancel(true).build())
+        val settings=context.getSharedPreferences("dhikri_settings",Context.MODE_PRIVATE)
+        val voiceUri=settings.getString("tasbih_plan_audio_uri","").orEmpty()
+        val voiceName=settings.getString("tasbih_plan_audio_name","تسجيل الذكر").orEmpty()
+        if(voiceUri.isNotBlank()) {
+            runCatching { Media3PlaybackService.start(context,voiceUri,"ورد التسبيح • "+voiceName,1,settings.getInt("playback_volume",80)) }
+        }
         TasbihPlan.nextDay(context,index,count)
     }
 }
@@ -115,6 +124,9 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     var goal by remember { mutableIntStateOf(100) }
     var sessions by remember { mutableStateOf(TasbihPlan.read(context)) }
     var result by remember { mutableStateOf("") }
+    var selectedVoiceUri by remember { mutableStateOf(context.getSharedPreferences("dhikri_settings",Context.MODE_PRIVATE).getString("tasbih_plan_audio_uri","").orEmpty()) }
+    var selectedVoiceName by remember { mutableStateOf(context.getSharedPreferences("dhikri_settings",Context.MODE_PRIVATE).getString("tasbih_plan_audio_name","").orEmpty()) }
+    var showVoicePicker by remember { mutableStateOf(false) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     fun executeCommand(raw:String) {
         val s=normalizeTasbihDigits(raw)
@@ -138,7 +150,7 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
             result="لم أستطع تحديد العدد. اكتب رقمًا من 1 إلى 10000، مثل: 100 تسبيحة."
         } else {
             goal=parsed
-            sessions=TasbihPlan.create(context,goal)
+            sessions=TasbihPlan.create(context,goal,selectedVoiceUri,selectedVoiceName)
             result="تم تنفيذ طلبك: توزيع "+goal+" تسبيحة على "+sessions.size+" جلسات يومية وحفظ المواعيد."
         }
     }
@@ -189,6 +201,31 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
         if(granted) startArabicRecognition() else result="لم يتم السماح باستخدام الميكروفون."
     }
     DisposableEffect(Unit) { onDispose { recognizer?.destroy() } }
+    if (showVoicePicker) {
+        val voices = remember { SharedAudioLibrary.tasbihTracks(context) }
+        AlertDialog(
+            onDismissRequest = { showVoicePicker = false },
+            title = { Text("صوت ورد التسبيح") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (voices.isEmpty()) Text("لا توجد تسجيلات ذكر مفرد. أضف تسجيلًا قصيرًا واعتمده من مكتبة الأذكار أولًا.", color = Color.White)
+                    voices.forEach { track ->
+                        TextButton(onClick = {
+                            selectedVoiceUri = SharedAudioLibrary.audioUri(context,track)
+                            selectedVoiceName = track.title+" - "+track.reciter
+                            showVoicePicker = false
+                        },modifier=Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(track.title,color=Color.White)
+                                Text(track.reciter,color=Color(0xFFD8B66B),fontSize=11.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick={showVoicePicker=false}) { Text("إغلاق") } }
+        )
+    }
     Column(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("مساعد الورد الذكي",fontSize=25.sp,fontWeight=FontWeight.Bold,color=Color(0xFFFFD98B))
         Text("اكتب أو قل طلبك بالعربية لإنشاء ورد تسبيح يومي موزع بين وقت الاستيقاظ والنوم. تُفهم الأعداد بالأرقام أو بالكلمات.",color=Color.White)
@@ -197,6 +234,9 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
             if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) startArabicRecognition()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
         },modifier=Modifier.fillMaxWidth()){Text("🎙 تحدث بالعربية")}
+        OutlinedButton(onClick={showVoicePicker=true},modifier=Modifier.fillMaxWidth()) {
+            Text(if(selectedVoiceName.isBlank()) "اختيار صوت مفرد من المكتبة المشتركة" else "صوت الورد: "+selectedVoiceName)
+        }
         Button(onClick={executeCommand(command)},modifier=Modifier.fillMaxWidth()){Text("تنفيذ الأمر وإنشاء الجدول")}
         if(result.isNotBlank())Text(result,color=Color(0xFF9BC6A4))
         if(sessions.isNotEmpty())Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
