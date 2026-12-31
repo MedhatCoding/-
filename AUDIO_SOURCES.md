@@ -1,9 +1,9 @@
 # Adhkar library sources
 
 ## Arabic text data
-- `athkar.json`, `quran_duas.json`, and `sunnah_duas.json` are sourced from https://github.com/ModatherAli/open-azkar
+- `athkar.json`, `quran_duas.json`, `sunnah_duas.json`, `ruqiya.json`, and `allah_names.json` are sourced from https://github.com/ModatherAli/open-azkar
 - The upstream repository includes a CC0 1.0 dedication in its LICENSE file. Text content is packaged for offline use.
-- The app keeps morning, evening, sleep, waking, and post-prayer categories separate. Text and repeat counts are read from the upstream JSON.
+- The app keeps morning, evening, sleep, waking, and post-prayer categories separate. Text and repeat counts are read from the upstream JSON. The additional files provide Quranic supplications, Sunnah supplications, ruqya entries, and the 82 names included by the upstream dataset.
 
 ## Audio catalogue
 The app offers the following 11 MP3 tracks from the Makkah Live / Internet Archive collection:
