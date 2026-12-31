@@ -387,7 +387,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                     if(speechEnabled && voiceUri.isNotBlank()) {
                         voicePlayer?.let { player ->
                             if(player.playbackState==Player.STATE_ENDED) player.clearMediaItems()
-                            player.addMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
+                            player.addMediaItem(MediaItem.fromUri(SharedAudioLibrary.resolveUri(context,voiceUri)))
                             if(player.playbackState==Player.STATE_IDLE || player.playbackState==Player.STATE_ENDED) player.prepare()
                             player.play()
                         }
