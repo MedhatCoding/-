@@ -455,7 +455,10 @@ class MainActivity:ComponentActivity() {
                             selectedSection="الرئيسية"
                             message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."
                         }
-                        "المكتبة" -> LibraryScreen(Modifier.fillMaxSize()) { audio, name ->\n                            draftAudio=audio;draftName=name;phrase=name.substringBefore(" - ").ifBlank { "تسجيل أذكار" };selectedSection="الرئيسية";message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."\n                        }\n                        "القرآن" -> QuranScreen(Modifier.fillMaxSize())
+                        "المكتبة" -> LibraryScreen(Modifier.fillMaxSize()) { audio, name ->
+                            draftAudio=audio;draftName=name;phrase=name.substringBefore(" - ").ifBlank { "تسجيل أذكار" };selectedSection="الرئيسية";message="تم اختيار التسجيل. اضبط وقت التذكير ثم احفظه."
+                        }
+                        "القرآن" -> QuranScreen(Modifier.fillMaxSize())
                         "السبحة" -> TasbihScreen(Modifier.fillMaxSize())
                         "المساعد" -> OfflineAssistantScreen(Modifier.fillMaxSize())
                         "الأحاديث" -> HadithScreen(Modifier.fillMaxSize())
