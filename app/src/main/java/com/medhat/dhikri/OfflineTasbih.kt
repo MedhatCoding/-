@@ -116,6 +116,26 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
     var sessions by remember { mutableStateOf(TasbihPlan.read(context)) }
     var result by remember { mutableStateOf("") }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    fun executeCommand(raw:String) {
+        val s=normalizeTasbihDigits(raw)
+        val number=Regex("\\d+").find(s)?.value?.toIntOrNull()
+        val parsed=number?:when {
+            s.contains("مائة")||s.contains("مية")||s.contains("مئة")->100
+            s.contains("ألف")||s.contains("الف")->1000
+            s.contains("خمسين")->50
+            s.contains("ثلاثين")->30
+            else->null
+        }
+        if(!s.contains("تسبيح") && !s.contains("تسبيحة") && !s.contains("ورد")) {
+            result="المساعد الحالي ينفذ أوامر إنشاء ورد التسبيح. اكتب مثلًا: كل يوم 100 تسبيحة على مدار اليوم."
+        } else if(parsed==null||parsed !in 1..10000) {
+            result="لم أستطع تحديد العدد. اكتب رقمًا من 1 إلى 10000، مثل: 100 تسبيحة."
+        } else {
+            goal=parsed
+            sessions=TasbihPlan.create(context,goal)
+            result="تم تنفيذ طلبك: توزيع "+goal+" تسبيحة على "+sessions.size+" جلسات يومية وحفظ المواعيد."
+        }
+    }
     fun startArabicRecognition() {
         if(!SpeechRecognizer.isRecognitionAvailable(context)) {
             result="خدمة التعرف على الكلام غير متاحة. حدّث تطبيق Google أو خدمة التعرف على الكلام من إعدادات الهاتف."
@@ -143,8 +163,10 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
                 }
                 override fun onResults(results:android.os.Bundle?) {
                     val spoken=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if(!spoken.isNullOrBlank()) { command=spoken;result="تم تحويل كلامك إلى نص. راجع الأمر ثم اضغط تنفيذ." }
-                    else result="لم يتم التقاط كلام واضح. حاول مرة أخرى."
+                    if(!spoken.isNullOrBlank()) {
+                        command=spoken
+                        executeCommand(spoken)
+                    } else result="لم يتم التقاط كلام واضح. حاول مرة أخرى."
                 }
                 override fun onPartialResults(partialResults:android.os.Bundle?) {}
                 override fun onEvent(eventType:Int,params:android.os.Bundle?) {}
@@ -169,13 +191,7 @@ internal fun OfflineAssistantScreen(modifier:Modifier=Modifier) {
             if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) startArabicRecognition()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
         },modifier=Modifier.fillMaxWidth()){Text("🎙 تحدث بالعربية")}
-        Button(onClick={
-            val s=normalizeTasbihDigits(command)
-            val number=Regex("\\d+").find(s)?.value?.toIntOrNull()
-            val parsed=number?:when { s.contains("مائة")||s.contains("مية")->100;s.contains("ألف")->1000;else->null }
-            if(parsed==null||parsed !in 1..10000)result="اكتب عددًا واضحًا من 1 إلى 10000، مثل 100 تسبيحة."
-            else { goal=parsed;sessions=TasbihPlan.create(context,goal);result="تم توزيع "+goal+" تسبيحة على "+sessions.size+" جلسات يومية وحفظ المواعيد." }
-        },modifier=Modifier.fillMaxWidth()){Text("حلّل الطلب وأنشئ الجدول")}
+        Button(onClick={executeCommand(command)},modifier=Modifier.fillMaxWidth()){Text("تنفيذ الأمر وإنشاء الجدول")}
         if(result.isNotBlank())Text(result,color=Color(0xFF9BC6A4))
         if(sessions.isNotEmpty())Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
             Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
