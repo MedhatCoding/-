@@ -1,3 +1,6 @@
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -45,15 +48,15 @@ val downloadTanzilQuran by tasks.registering {
     doLast {
         val target = quranAsset.asFile
         val expectedSha256 = "ac0724796cbbda0f4801470fbbd11d0f3c5802067bae0493466d0128b0c667af"
-        val validExisting = target.exists() && java.security.MessageDigest.getInstance("SHA-256")
+        val validExisting = target.exists() && MessageDigest.getInstance("SHA-256")
             .digest(target.readBytes()).joinToString("") { "%02x".format(it) } == expectedSha256
         if (!validExisting) {
             target.parentFile.mkdirs()
-            val connection = java.net.URL("https://raw.githubusercontent.com/iptvchecker/content-tanzil/main/tanzil-uthmani-1.1.txt").openConnection()
+            val connection = URL("https://raw.githubusercontent.com/iptvchecker/content-tanzil/main/tanzil-uthmani-1.1.txt").openConnection()
             connection.connectTimeout = 30000
             connection.readTimeout = 60000
             val bytes = connection.getInputStream().use { it.readBytes() }
-            val actualSha256 = java.security.MessageDigest.getInstance("SHA-256")
+            val actualSha256 = MessageDigest.getInstance("SHA-256")
                 .digest(bytes).joinToString("") { "%02x".format(it) }
             check(bytes.size == 1334737 && actualSha256 == expectedSha256) {
                 "Tanzil Quran asset failed integrity verification. Expected SHA-256 " + expectedSha256 + ", got " + actualSha256
