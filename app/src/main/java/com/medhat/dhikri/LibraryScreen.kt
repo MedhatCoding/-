@@ -27,7 +27,7 @@ private fun loadDownloadedQuran(context: Context): List<DownloadedQuranSurah> {
     val manager = context.getSystemService(DownloadManager::class.java)
     val cursor = manager.query(DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL))
         ?: return emptyList()
-    val grouped = linkedMapOf<String, Pair<String, MutableList<Pair<Int, String>>>>()
+    val grouped = linkedMapOf<Pair<String, String>, MutableList<Pair<Int, String>>>()
     cursor.use { c ->
         val titleColumn = c.getColumnIndex(DownloadManager.COLUMN_TITLE)
         val descriptionColumn = c.getColumnIndex(DownloadManager.COLUMN_DESCRIPTION)
@@ -42,13 +42,13 @@ private fun loadDownloadedQuran(context: Context): List<DownloadedQuranSurah> {
             if (file?.isFile != true || file.length() <= 0L) continue
             val reciter = description.substringAfter("القارئ:", "").substringBefore("•").trim()
             val ayah = Regex("الآية\\s+(\\d+)").find(description)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
-            val existing = grouped.getOrPut(title) { (reciter to mutableListOf()) }
-            existing.second.add(ayah to uri.toString())
+            val groupKey = title to reciter
+            grouped.getOrPut(groupKey) { mutableListOf() }.add(ayah to uri.toString())
         }
     }
-    return grouped.map { (title, value) ->
-        DownloadedQuranSurah(title, value.first, value.second.sortedBy { it.first }.map { it.second })
-    }.sortedBy { it.title }
+    return grouped.map { (key, value) ->
+        DownloadedQuranSurah(key.first, key.second, value.sortedBy { it.first }.map { it.second })
+    }.sortedWith(compareBy<DownloadedQuranSurah> { it.title }.thenBy { it.reciter })
 }
 
 @Composable
