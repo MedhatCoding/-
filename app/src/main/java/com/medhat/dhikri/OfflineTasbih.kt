@@ -228,6 +228,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
     var tapTone by remember { mutableStateOf<ToneGenerator?>(null) }
     var successTone by remember { mutableStateOf<ToneGenerator?>(null) }
     var audioMessage by remember { mutableStateOf("") }
+    var showSharedAudioPicker by remember { mutableStateOf(false) }
     val voicePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
         if(uri!=null) {
             runCatching {
@@ -264,6 +265,39 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
             successTone=null
         }
     }
+    if (showSharedAudioPicker) {
+        val sharedTracks = remember { SharedAudioLibrary.tracks(context) }
+        AlertDialog(
+            onDismissRequest = { showSharedAudioPicker = false },
+            title = { Text("مكتبة التسجيلات المشتركة") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sharedTracks.forEach { track ->
+                        TextButton(
+                            onClick = {
+                                voiceUri = SharedAudioLibrary.audioUri(context, track)
+                                voiceName = track.title + " - " + track.reciter
+                                prefs.edit()
+                                    .putString("tasbih_voice_uri_" + phrase.hashCode(), voiceUri)
+                                    .putString("tasbih_voice_name_" + phrase.hashCode(), voiceName)
+                                    .apply()
+                                showSharedAudioPicker = false
+                                audioMessage = "تم ربط السبحة بالتسجيل المشترك؛ أي تعديل عليه من مكتبة الأذكار سيظهر عند اختياره مجددًا."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(track.title, color = Color.White)
+                                Text(track.category + " • " + track.reciter, color = Color(0xFFD8B66B), fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSharedAudioPicker = false }) { Text("إغلاق") } }
+        )
+    }
+
     val choices=listOf(
         "سُبْحَانَ اللَّهِ",
         "الْحَمْدُ لِلَّهِ",
@@ -361,6 +395,9 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                         prefs.edit().remove("tasbih_voice_uri_"+phrase.hashCode()).remove("tasbih_voice_name_"+phrase.hashCode()).apply()
                         audioMessage="تم إلغاء التسجيل لهذا الذكر."
                     }) { Text("إلغاء التسجيل") }
+                }
+                OutlinedButton(onClick = { showSharedAudioPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("اختيار تسجيل من مكتبة الأذكار المشتركة")
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text("صوت سبحة هادئ مع كل ضغطة",color=Color.White)
