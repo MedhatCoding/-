@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -216,10 +217,20 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
             listOf(33,100,500,1000).forEach { n -> FilterChip(selected=target==n,onClick={target=n;prefs.edit().putInt("tasbih_target",n).apply()},label={Text(n.toString())}) }
         }
         Text("اختر الذكر",color=Color(0xFFD8B66B))
-        Column(Modifier.fillMaxWidth().heightIn(max=116.dp)) {
-            choices.forEach { item -> TextButton(onClick={phrase=item;prefs.edit().putString("tasbih_phrase",item).apply()},modifier=Modifier.fillMaxWidth()) {
-                Text((if(phrase==item)"✓  " else "")+item,color=if(phrase==item)Color(0xFFFFD98B) else Color.White)
-            } }
+        Column(
+            Modifier.fillMaxWidth()
+                .heightIn(max=190.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement=Arrangement.spacedBy(2.dp)
+        ) {
+            choices.forEach { item ->
+                TextButton(
+                    onClick={phrase=item;prefs.edit().putString("tasbih_phrase",item).apply()},
+                    modifier=Modifier.fillMaxWidth()
+                ) {
+                    Text((if(phrase==item)"✓  " else "")+item,color=if(phrase==item)Color(0xFFFFD98B) else Color.White)
+                }
+            }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
             OutlinedButton(onClick={count=0;prefs.edit().putInt("tasbih_count",0).apply()}){Text("تصفير العداد")}
