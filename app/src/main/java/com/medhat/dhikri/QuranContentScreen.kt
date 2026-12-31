@@ -73,7 +73,7 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
         if (search.isBlank()) ayat.filter { it.surah == selectedSurah }
         else ayat.filter { it.text.contains(search.trim(), ignoreCase = false) }
     }
-    val firstAyahBySurah = remember { IntArray(115).also { a -> for (i in 1..114) a[i] = a[i-1] + quranAyahCounts[i-1] } }
+    val firstAyahBySurah = remember { IntArray(115).also { a -> for (i in 2..114) a[i] = a[i-1] + quranAyahCounts[i-2] } }
 
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("القرآن الكريم", color = Color(0xFFFFD98B), fontSize = 24.sp, fontWeight = FontWeight.Bold)
