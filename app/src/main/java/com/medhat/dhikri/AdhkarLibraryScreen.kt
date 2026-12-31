@@ -69,6 +69,7 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
     var editingTitle by remember { mutableStateOf("") }
     var editingReciter by remember { mutableStateOf("") }
     var editingCategory by remember { mutableStateOf("") }
+    var editingTasbihVoice by remember { mutableStateOf(false) }
     val replacementPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val target = editingTrack
         if (uri != null && target != null) {
@@ -109,6 +110,13 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                     OutlinedTextField(editingTitle, { editingTitle = it }, label = { Text("اسم التسجيل") }, singleLine = true)
                     OutlinedTextField(editingReciter, { editingReciter = it }, label = { Text("القارئ") }, singleLine = true)
                     OutlinedTextField(editingCategory, { editingCategory = it }, label = { Text("التصنيف") }, singleLine = true)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = editingTasbihVoice, onCheckedChange = { editingTasbihVoice = it })
+                        Column {
+                            Text("تسجيل ذكر مفرد للسبحة", color = Color.White)
+                            Text("فعّل هذا الخيار فقط لتسجيل قصير لذكر واحد، وليس لأذكار الصباح أو المساء الطويلة.", color = Color.LightGray, fontSize = 11.sp)
+                        }
+                    }
                     OutlinedButton(onClick = { replacementPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
                         Text("استبدال ملف الصوت من الهاتف")
                     }
@@ -119,7 +127,7 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                     val target = editingTrack
                     if (target != null) {
                         runCatching {
-                            SharedAudioLibrary.saveMetadata(context, target.id, editingTitle, editingReciter, editingCategory)
+                            SharedAudioLibrary.saveMetadata(context, target.id, editingTitle, editingReciter, editingCategory, editingTasbihVoice)
                             audioRefresh++
                             message = "تم حفظ بيانات التسجيل في المكتبة المشتركة."
                             editingTrack = null
@@ -220,6 +228,7 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                                 editingTitle = track.title
                                 editingReciter = track.reciter
                                 editingCategory = track.category
+                                editingTasbihVoice = track.tasbihVoice
                             }, modifier = Modifier.fillMaxWidth()) { Text("تعديل الاسم والقارئ والتصنيف أو استبدال التسجيل") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
