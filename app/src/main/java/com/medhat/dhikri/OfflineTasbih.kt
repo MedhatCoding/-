@@ -370,6 +370,20 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                     Text("صوت نجاح عند اكتمال الهدف",color=Color.White)
                     Switch(checked=successEnabled,onCheckedChange={successEnabled=it;prefs.edit().putBoolean("tasbih_success_enabled",it).apply()})
                 }
+                OutlinedButton(onClick={
+                    if(voiceUri.isNotBlank()) {
+                        voicePlayer?.let { player ->
+                            if(player.playbackState==Player.STATE_ENDED) player.clearMediaItems()
+                            player.addMediaItem(MediaItem.fromUri(Uri.parse(voiceUri)))
+                            if(player.playbackState==Player.STATE_IDLE || player.playbackState==Player.STATE_ENDED) player.prepare()
+                            player.play()
+                        }
+                    } else spokenDhikr?.speak(phrase,TextToSpeech.QUEUE_FLUSH,null,"tasbih_preview")
+                },modifier=Modifier.fillMaxWidth()) { Text("تجربة نطق الذكر") }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick={tapTone?.startTone(ToneGenerator.TONE_PROP_BEEP,45)},modifier=Modifier.weight(1f)) { Text("تجربة صوت الضغطة") }
+                    OutlinedButton(onClick={successTone?.startTone(ToneGenerator.TONE_PROP_ACK,420)},modifier=Modifier.weight(1f)) { Text("تجربة النجاح") }
+                }
                 if(audioMessage.isNotBlank()) Text(audioMessage,color=Color(0xFF9BC6A4),fontSize=12.sp)
             }
         }
