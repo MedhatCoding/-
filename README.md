@@ -92,4 +92,4 @@ Queue regression test now also verifies duplicate alarm coalescing while a long 
 
 ## إصدار التطبيق
 
-- الإصدار الحالي: 1.3.0 (versionCode 4).
+- الإصدار الحالي: 1.4.0 (versionCode 5).
