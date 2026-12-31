@@ -516,6 +516,7 @@ class MainActivity:ComponentActivity() {
             } else {
                 Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
                     when(selectedSection) {
+                        "الأذكار" -> AdhkarLibraryScreen(Modifier.fillMaxSize())
                         "القرآن" -> QuranScreen(Modifier.fillMaxSize())
                         "السبحة" -> TasbihScreen(Modifier.fillMaxSize())
                         "المساعد" -> OfflineAssistantScreen(Modifier.fillMaxSize())
@@ -572,6 +573,15 @@ class MainActivity:ComponentActivity() {
                                             else if(m==s)message="وقت الاستيقاظ والنوم لازم يكونوا مختلفين"
                                             else {prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply();ReminderScheduler.syncActiveWindow(this@MainActivity);ReminderScheduler.powerTimes(this@MainActivity);ReminderScheduler.reschedule(this@MainActivity,readReminders(this@MainActivity));message="تم حفظ مواعيد النوم والاستيقاظ"}
                                         },modifier=Modifier.fillMaxWidth()){Text("حفظ مواعيد النوم")}
+                                    }
+                                }
+                            }
+                            item {
+                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Text("مكتبة الأذكار",color=Color(0xFFD5B36A),fontSize=19.sp)
+                                        Text("أذكار الصباح والمساء والنوم وبعد الصلاة، مع تسجيلات متعددة قابلة للتنزيل.",color=Color.White)
+                                        Button(onClick={navigationHistory.add(selectedSection);selectedSection="الأذكار"},modifier=Modifier.fillMaxWidth()){Text("فتح مكتبة الأذكار")}
                                     }
                                 }
                             }
