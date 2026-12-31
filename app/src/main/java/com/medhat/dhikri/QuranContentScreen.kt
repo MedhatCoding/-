@@ -126,7 +126,8 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                                         Text("${quranAyahCounts[surahNumber - 1]} آية", color = Color.LightGray, fontSize = 12.sp)
                                         TextButton(onClick = {
                                             playingSurah = surahNumber
-                                            Media3PlaybackService.start(context, QuranAudioCatalog.surahUrl(selectedReciter, surahNumber), "سورة ${quranSurahNames[surahNumber - 1]} • ${selectedReciter.nameAr}", 1, 80)
+                                            val playlist = QuranAudioCatalog.surahAudioUrls(context, selectedReciter, surahNumber)
+                                            Media3PlaybackService.startPlaylist(context, playlist, "سورة ${quranSurahNames[surahNumber - 1]} • ${selectedReciter.nameAr}", 80)
                                         }) { Text(if (playingSurah == surahNumber) "▶ تشغيل السورة" else "▶ استماع للسورة كاملة") }
                                     }
                                 } else {
