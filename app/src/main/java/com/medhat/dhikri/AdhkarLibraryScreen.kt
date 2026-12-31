@@ -85,6 +85,23 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
         }.getOrDefault(emptyList())
     }
     val audioFolder = remember { File(context.getExternalFilesDir(null), "adhkar_audio").apply { mkdirs() } }
+    var reviewStates by remember {
+        mutableStateOf(adhkarAudioTracks.associate { track ->
+            track.id.toString() to context.getSharedPreferences("adhkar_audio_review", Context.MODE_PRIVATE)
+                .getString("review_${track.id}", "pending").orEmpty().ifBlank { "pending" }
+        })
+    }
+    var reviewFilter by remember { mutableStateOf("الكل") }
+    fun saveReview(trackId: Int, state: String) {
+        context.getSharedPreferences("adhkar_audio_review", Context.MODE_PRIVATE)
+            .edit().putString("review_$trackId", state).apply()
+        reviewStates = reviewStates.toMutableMap().apply { put(trackId.toString(), state) }
+    }
+    fun reviewLabel(state: String) = when (state) {
+        "approved" -> "صحيح ومعتمد"
+        "needs_change" -> "يحتاج تعديل"
+        else -> "لم تتم مراجعته"
+    }
 
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("مكتبة الأذكار", color = gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -139,12 +156,31 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                 }
                 message = if (queued == 0) "كل التسجيلات التي حددت للتنزيل موجودة بالفعل" else "بدأ تنزيل $queued تسجيلات. تابع تقدمها من إشعارات الهاتف."
             }, modifier = Modifier.fillMaxWidth()) { Text("تنزيل كل التسجيلات المتاحة (11)") }
+            val approved = reviewStates.values.count { it == "approved" }
+            val flagged = reviewStates.values.count { it == "needs_change" }
+            Text("مراجعتك: $approved معتمد • $flagged يحتاج تعديل • ${adhkarAudioTracks.size - approved - flagged} لم تتم مراجعته", color = gold, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("الكل", "لم تتم مراجعته", "معتمد", "يحتاج تعديل").forEach { filter ->
+                    FilterChip(selected = reviewFilter == filter, onClick = { reviewFilter = filter }, label = { Text(filter) })
+                }
+            }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(adhkarAudioTracks) { track ->
+                items(adhkarAudioTracks.filter { track ->
+                    val state = reviewStates[track.id.toString()] ?: "pending"
+                    when (reviewFilter) {
+                        "لم تتم مراجعته" -> state == "pending"
+                        "معتمد" -> state == "approved"
+                        "يحتاج تعديل" -> state == "needs_change"
+                        else -> true
+                    }
+                }, key = { it.id }) { track ->
                     val localFile = File(audioFolder, track.fileName)
+                    val reviewState = reviewStates[track.id.toString()] ?: "pending"
                     Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("التسجيل رقم ${track.id}", color = gold, fontSize = 11.sp)
                             Text(track.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("حالة المراجعة: ${reviewLabel(reviewState)}", color = if (reviewState == "approved") Color(0xFF9BC6A4) else if (reviewState == "needs_change") Color(0xFFFFB4AB) else gold, fontSize = 12.sp)
                             Text(track.reciter, color = gold, fontSize = 13.sp)
                             Text(
                                 when(track.category) { "الصباح" -> "قسم الصباح"; "المساء" -> "قسم المساء"; "النوم" -> "قسم النوم"; "الاستيقاظ" -> "قسم الاستيقاظ"; else -> "تسجيل عام" },
@@ -155,8 +191,8 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                                 Button(onClick = {
                                     val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
                                     Media3PlaybackService.start(context, uri, track.title + " - " + track.reciter, 1, context.getSharedPreferences("dhikri_settings", Context.MODE_PRIVATE).getInt("playback_volume", 80))
-                                    message = if (localFile.exists()) "تشغيل النسخة المحفوظة دون إنترنت" else "بدأ التشغيل عبر الإنترنت"
-                                }) { Text("تشغيل") }
+                                    message = if (localFile.exists()) "بدأ تشغيل النسخة المحفوظة" else "بدأ التشغيل عبر الإنترنت"
+                                }) { Text("استماع ومراجعة") }
                                 OutlinedButton(onClick = {
                                     val uri = if (localFile.exists() && localFile.length() > 0) Uri.fromFile(localFile).toString() else track.url
                                     onUseForReminder(uri, track.title + " - " + track.reciter)
@@ -175,12 +211,18 @@ fun AdhkarLibraryScreen(modifier: Modifier = Modifier, onUseForReminder: (String
                                     }
                                 }) { Text(if (localFile.exists()) "تم التنزيل" else "تنزيل") }
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { saveReview(track.id, "approved"); message = "تم اعتماد التسجيل ${track.id}" }, modifier = Modifier.weight(1f)) { Text("صحيح ومعتمد") }
+                                OutlinedButton(onClick = { saveReview(track.id, "needs_change"); message = "التسجيل ${track.id} يحتاج تعديل" }, modifier = Modifier.weight(1f)) { Text("يحتاج تعديل") }
+                                TextButton(onClick = { saveReview(track.id, "pending"); message = "أعيد إلى غير مُراجع" }) { Text("إلغاء") }
+                            }
                         }
                     }
                 }
             }
         }
         if (message.isNotBlank()) Text(message, color = Color(0xFF9BC6A4), fontSize = 12.sp)
-        Text("مصدر التسجيلات: Makkah Live / Internet Archive. التنزيل مخصص للاستماع الشخصي؛ لا يعاد نشر الملفات.", color = Color.LightGray, fontSize = 10.sp)
+        Text("اسمع كل تسجيل ثم اختر حالته. يمكنك إرسال رقم التسجيل وملاحظتك لي لتصحيح الاسم أو التصنيف أو استبداله. حالات المراجعة محفوظة على هاتفك.", color = Color.LightGray, fontSize = 10.sp)
+        Text("المصدر: Makkah Live / Internet Archive. بيانات الاسم والقارئ الحالية أولية وليست تحققًا من محتوى الصوت.", color = Color.LightGray, fontSize = 10.sp)
     }
 }
