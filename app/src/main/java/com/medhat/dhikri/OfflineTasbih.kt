@@ -377,7 +377,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (sharedTracks.isEmpty()) {
-                        Text("لا توجد تسجيلات ذكر مفرد معتمدة للسبحة بعد. افتح المزيد ← مكتبة الأذكار ← التسجيلات، وعدّل تسجيلًا قصيرًا مناسبًا ثم فعّل خيار «تسجيل ذكر مفرد للسبحة». لا تستخدم تسجيلات الصباح أو المساء الطويلة هنا.", color = Color.White)
+                        Text("لا توجد تسجيلات ذكر مفرد معتمدة للسبحة بعد. افتح المكتبة ← التسجيلات، وعدّل تسجيلًا قصيرًا مناسبًا ثم فعّل خيار «تسجيل ذكر مفرد للسبحة». لا تستخدم تسجيلات الصباح أو المساء الطويلة هنا.", color = Color.White)
                     }
                     sharedTracks.forEach { track ->
                         TextButton(
