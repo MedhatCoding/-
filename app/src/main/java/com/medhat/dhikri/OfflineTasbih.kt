@@ -199,10 +199,11 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
     var count by remember { mutableIntStateOf(prefs.getInt("tasbih_count",0).coerceAtLeast(0)) }
     var target by remember { mutableIntStateOf(prefs.getInt("tasbih_target",33).coerceIn(1,10000)) }
     var targetDraft by remember { mutableStateOf(prefs.getInt("tasbih_target",33).toString()) }
-    var phrase by remember { mutableStateOf(prefs.getString("tasbih_phrase","سُبْحَانَ اللَّهِ")?:"سُبْحَانَ اللَّهِ") }
+    val initialPhrase=prefs.getString("tasbih_phrase","سُبْحَانَ اللَّهِ")?:"سُبْحَانَ اللَّهِ"
+    var phrase by remember { mutableStateOf(initialPhrase) }
     var customPhrase by remember { mutableStateOf("") }
-    var voiceUri by remember { mutableStateOf(prefs.getString("tasbih_voice_uri","")?:"") }
-    var voiceName by remember { mutableStateOf(prefs.getString("tasbih_voice_name","")?:"") }
+    var voiceUri by remember { mutableStateOf(prefs.getString("tasbih_voice_uri_"+initialPhrase.hashCode(),"")?:"") }
+    var voiceName by remember { mutableStateOf(prefs.getString("tasbih_voice_name_"+initialPhrase.hashCode(),"")?:"") }
     var speechEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_speech_enabled",true)) }
     var tapEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_tap_enabled",true)) }
     var successEnabled by remember { mutableStateOf(prefs.getBoolean("tasbih_success_enabled",true)) }
@@ -215,13 +216,13 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         if(uri!=null) {
             runCatching {
                 val folder=File(context.filesDir,"tasbih_voice").apply { mkdirs() }
-                val rawName=uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.takeIf { it.isNotBlank() } ?: "dhikr_audio"
+                val rawName=runCatching { context.contentResolver.query(uri,null,null,null,null)?.use { cursor -> if(cursor.moveToFirst()) cursor.getString(cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).coerceAtLeast(0)) else null } }.getOrNull()?.takeIf { it.isNotBlank() } ?: "dhikr_audio"
                 val safeName=rawName.replace(Regex("[^A-Za-z0-9._-]"),"_")
                 val file=File(folder,System.currentTimeMillis().toString()+"_"+safeName)
                 context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: error("تعذر قراءة التسجيل")
                 voiceUri=Uri.fromFile(file).toString()
                 voiceName=rawName
-                prefs.edit().putString("tasbih_voice_uri",voiceUri).putString("tasbih_voice_name",voiceName).apply()
+                prefs.edit().putString("tasbih_voice_uri_"+phrase.hashCode(),voiceUri).putString("tasbih_voice_name_"+phrase.hashCode(),voiceName).apply()
                 audioMessage="تم حفظ تسجيل الذكر داخل التطبيق، وسيعمل دون إنترنت."
             }.onFailure { audioMessage="تعذر حفظ التسجيل: "+it.message }
         }
@@ -335,7 +336,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         Text("اختر الذكر",color=Color(0xFFD8B66B))
         Column(Modifier.fillMaxWidth().heightIn(max=190.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             choices.forEach { item ->
-                TextButton(onClick={phrase=item;prefs.edit().putString("tasbih_phrase",item).apply()},modifier=Modifier.fillMaxWidth()) {
+                TextButton(onClick={phrase=item;voiceUri=prefs.getString("tasbih_voice_uri_"+item.hashCode(),"")?:"";voiceName=prefs.getString("tasbih_voice_name_"+item.hashCode(),"")?:"";prefs.edit().putString("tasbih_phrase",item).apply()},modifier=Modifier.fillMaxWidth()) {
                     Text((if(phrase==item)"✓  " else "")+item,color=if(phrase==item)Color(0xFFFFD98B) else Color.White)
                 }
             }
@@ -343,7 +344,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
         OutlinedTextField(customPhrase,{customPhrase=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("أضف ذكرًا مخصصًا")})
         OutlinedButton(onClick={
             val value=customPhrase.trim()
-            if(value.isNotBlank()) { phrase=value;prefs.edit().putString("tasbih_phrase",value).apply();customPhrase="";audioMessage="تم حفظ الذكر المخصص." }
+            if(value.isNotBlank()) { phrase=value;voiceUri=prefs.getString("tasbih_voice_uri_"+value.hashCode(),"")?:"";voiceName=prefs.getString("tasbih_voice_name_"+value.hashCode(),"")?:"";prefs.edit().putString("tasbih_phrase",value).apply();customPhrase="";audioMessage="تم حفظ الذكر المخصص." }
         },modifier=Modifier.fillMaxWidth()) { Text("استخدام الذكر المخصص") }
         Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B)),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -357,7 +358,7 @@ internal fun TasbihScreen(modifier:Modifier=Modifier) {
                     Button(onClick={voicePicker.launch(arrayOf("audio/*"))},modifier=Modifier.weight(1f)){Text("اختيار صوت قارئ")}
                     OutlinedButton(onClick={
                         voiceUri="";voiceName=""
-                        prefs.edit().remove("tasbih_voice_uri").remove("tasbih_voice_name").apply()
+                        prefs.edit().remove("tasbih_voice_uri_"+phrase.hashCode()).remove("tasbih_voice_name_"+phrase.hashCode()).apply()
                         audioMessage="تم الرجوع إلى النطق العربي من الهاتف."
                     }) { Text("النطق الآلي") }
                 }
