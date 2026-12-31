@@ -42,8 +42,8 @@ private fun loadQuranAyat(context: android.content.Context): List<QuranAyah> {
         if (parts.size == 3) {
             val surah = parts[0].toIntOrNull()
             val ayah = parts[1].toIntOrNull()
-            if (surah in 1..114 && ayah != null && ayah > 0 && parts[2].isNotBlank()) {
-                result.add(QuranAyah(surah!!, ayah, parts[2]))
+            if (surah != null && surah in 1..114 && ayah != null && ayah > 0 && parts[2].isNotBlank()) {
+                result.add(QuranAyah(surah, ayah, parts[2]))
             }
         }
     }
