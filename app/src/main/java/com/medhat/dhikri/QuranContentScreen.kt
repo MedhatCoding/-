@@ -147,8 +147,7 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 grouped.forEach { (surahNumber, verses) ->
-                    item(key = "surah-$surahNumber") {
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B))) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B))) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("سورة ${quranSurahNames[surahNumber - 1]}", color = Color(0xFFFFD98B), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                 if (search.isBlank()) {
@@ -177,7 +176,6 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                                 Text(joinedSurah, color = Color(0xFFFFF4D6), fontSize = 22.sp, lineHeight = 43.sp, textAlign = TextAlign.Justify, modifier = Modifier.fillMaxWidth())
                             }
                         }
-                    }
                 }
             }
         }
