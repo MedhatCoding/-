@@ -29,6 +29,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -363,12 +370,12 @@ class MainActivity:ComponentActivity() {
                 tonalElevation = 8.dp
             ) {
                 listOf(
-                    Triple("الرئيسية", "⌂", "الرئيسية"),
-                    Triple("القرآن", "۞", "القرآن"),
-                    Triple("السبحة", "◉", "السبحة"),
-                    Triple("الأحاديث", "✦", "الأحاديث"),
-                    Triple("المكتبة", "▣", "المكتبة"),
-                    Triple("الإعدادات", "⚙", "المزيد")
+                    Triple("الرئيسية", Icons.Filled.Home, "الرئيسية"),
+                    Triple("القرآن", Icons.Filled.MenuBook, "القرآن"),
+                    Triple("السبحة", Icons.Filled.SelfImprovement, "السبحة"),
+                    Triple("الأحاديث", Icons.Filled.AutoStories, "الأحاديث"),
+                    Triple("المكتبة", Icons.Filled.LibraryBooks, "المكتبة"),
+                    Triple("الإعدادات", Icons.Filled.Settings, "المزيد")
                 ).forEach { (destination, glyph, label) ->
                     NavigationBarItem(
                         selected = selectedSection == destination,
@@ -376,7 +383,7 @@ class MainActivity:ComponentActivity() {
                             if (selectedSection != destination) navigationHistory.add(selectedSection)
                             selectedSection = destination
                         },
-                        icon = { Text(glyph, fontSize = 20.sp) },
+                        icon = { Icon(glyph, contentDescription = label) },
                         label = { Text(label, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold) },
                         alwaysShowLabel = false,
                         colors = NavigationBarItemDefaults.colors(
@@ -389,6 +396,20 @@ class MainActivity:ComponentActivity() {
                     )
                 }
             }
+            },
+            floatingActionButton = {
+                if (selectedSection == "الرئيسية") {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            navigationHistory.add(selectedSection)
+                            selectedSection = "المساعد"
+                        },
+                        containerColor = Color(0xFFD5B36A),
+                        contentColor = Color(0xFF102B21),
+                        icon = { Icon(Icons.Filled.AutoStories, contentDescription = "مساعد الورد الذكي") },
+                        text = { Text("مساعد الورد الذكي", fontWeight = FontWeight.SemiBold) }
+                    )
+                }
             }
         ) { scaffoldPadding ->
             Column(Modifier.fillMaxSize().padding(scaffoldPadding).background(Brush.verticalGradient(listOf(Color(0xFF09251B),Color(0xFF071710),Color(0xFF102B21)))).padding(14.dp)) {
@@ -553,24 +574,6 @@ class MainActivity:ComponentActivity() {
                                             else if(m==s)message="وقت الاستيقاظ والنوم لازم يكونوا مختلفين"
                                             else {prefs(this@MainActivity).edit().putString("morning",morning).putString("sleep",sleep).apply();ReminderScheduler.syncActiveWindow(this@MainActivity);ReminderScheduler.powerTimes(this@MainActivity);ReminderScheduler.reschedule(this@MainActivity,readReminders(this@MainActivity));message="تم حفظ مواعيد النوم والاستيقاظ"}
                                         },modifier=Modifier.fillMaxWidth()){Text("حفظ مواعيد النوم")}
-                                    }
-                                }
-                            }
-                            item {
-                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Text("مكتبة الأذكار",color=Color(0xFFD5B36A),fontSize=19.sp)
-                                        Text("أذكار الصباح والمساء والنوم وبعد الصلاة، مع تسجيلات متعددة قابلة للتنزيل.",color=Color.White)
-                                        Button(onClick={navigationHistory.add(selectedSection);selectedSection="المكتبة"},modifier=Modifier.fillMaxWidth()){Text("فتح المكتبة")}
-                                    }
-                                }
-                            }
-                            item {
-                                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B))) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                        Text("مساعد الورد الذكي",color=Color(0xFFD5B36A),fontSize=19.sp)
-                                        Text("إنشاء ورد تسبيح يومي بأوامر عربية مع اختيار تسجيل ذكر مفرد من المكتبة المشتركة.",color=Color.White)
-                                        Button(onClick={navigationHistory.add(selectedSection);selectedSection="المساعد"},modifier=Modifier.fillMaxWidth()){Text("فتح المساعد الذكي")}
                                     }
                                 }
                             }
