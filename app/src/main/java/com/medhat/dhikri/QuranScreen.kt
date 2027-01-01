@@ -170,34 +170,26 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
             val detail=selectedHadith!!
             TextButton(onClick={selectedHadith=null;selectedHadithId=""}) { Text("رجوع إلى قائمة الأحاديث") }
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                item {
-                    Text(detail.optString("title"),color=Color(0xFFFFD98B),fontSize=19.sp,fontWeight=FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    Text(detail.optString("hadeeth"),color=Color(0xFFFFF4D6),fontSize=21.sp,lineHeight=38.sp,textAlign=TextAlign.Right)
+                Text(detail.optString("title"),color=Color(0xFFFFD98B),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Text(detail.optString("hadeeth"),color=Color(0xFFFFF4D6),fontSize=21.sp,lineHeight=38.sp,textAlign=TextAlign.Right)
+                val grade=detail.optString("grade")
+                val attribution=detail.optString("attribution")
+                if(grade.isNotBlank() || attribution.isNotBlank()) {
+                    Text(listOf(attribution,grade).filter { it.isNotBlank() }.joinToString(" • "),
+                        color=Color(0xFF9BC6A4),fontWeight=FontWeight.Bold)
                 }
-                item {
-                    val grade=detail.optString("grade")
-                    val attribution=detail.optString("attribution")
-                    if(grade.isNotBlank() || attribution.isNotBlank()) {
-                        Text(listOf(attribution,grade).filter { it.isNotBlank() }.joinToString(" • "),
-                            color=Color(0xFF9BC6A4),fontWeight=FontWeight.Bold)
-                    }
+                val explanation=detail.optString("explanation")
+                if(explanation.isNotBlank()) {
+                    Text("الشرح",color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    Text(explanation,color=Color.White,lineHeight=26.sp)
                 }
-                item {
-                    val explanation=detail.optString("explanation")
-                    if(explanation.isNotBlank()) {
-                        Text("الشرح",color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold,fontSize=17.sp)
-                        Text(explanation,color=Color.White,lineHeight=26.sp)
-                    }
+                val reference=detail.optString("reference")
+                if(reference.isNotBlank()) {
+                    Text("المراجع والتخريج",color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    Text(reference,color=Color.LightGray,lineHeight=23.sp)
                 }
-                item {
-                    val reference=detail.optString("reference")
-                    if(reference.isNotBlank()) {
-                        Text("المراجع والتخريج",color=Color(0xFFFFD98B),fontWeight=FontWeight.Bold,fontSize=17.sp)
-                        Text(reference,color=Color.LightGray,lineHeight=23.sp)
-                    }
-                }
-                item { Text("المصدر: موسوعة الأحاديث النبوية HadeethEnc.com • رقم الحديث: ${detail.optString("id")}",color=Color(0xFFD5B36A),fontSize=12.sp) }
+                Text("المصدر: موسوعة الأحاديث النبوية HadeethEnc.com • رقم الحديث: ${detail.optString("id")}",color=Color(0xFFD5B36A),fontSize=12.sp)
             }
         } else {
             AnimatedVisibility(
