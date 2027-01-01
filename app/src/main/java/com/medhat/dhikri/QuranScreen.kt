@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
@@ -120,6 +121,7 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
     var message by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
     var submittedQuery by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
     val pageScrollState = rememberScrollState()
     val showSearchOnScroll = rememberShowSearchOnDownScroll(pageScrollState)
     var searchFocused by remember { mutableStateOf(false) }
