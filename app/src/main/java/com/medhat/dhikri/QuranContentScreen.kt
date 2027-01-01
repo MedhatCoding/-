@@ -6,7 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -74,8 +75,8 @@ private fun loadQuranAyat(context: android.content.Context): List<QuranAyah> {
 internal fun QuranScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    val showSearchOnScroll = rememberShowSearchOnDownScroll(listState)
+    val pageScrollState = rememberScrollState()
+    val showSearchOnScroll = rememberShowSearchOnDownScroll(pageScrollState)
     var searchFocused by remember { mutableStateOf(false) }
     val ayat = remember { runCatching { loadQuranAyat(context) }.getOrNull().orEmpty() }
     var selectedSurah by remember { mutableIntStateOf(1) }
@@ -93,7 +94,7 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
     val grouped = remember(filtered) { filtered.groupBy { it.surah }.toSortedMap() }
     val firstAyahBySurah = remember { IntArray(115).also { a -> for (i in 2..114) a[i] = a[i-1] + quranAyahCounts[i-2] } }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(pageScrollState).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("القرآن الكريم", color = Color(0xFFFFD98B), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("بالرسم العثماني • رواية حفص • عرض السورة كاملة", color = Color.LightGray, fontSize = 12.sp)
         if (ayat.isEmpty()) {
@@ -144,7 +145,7 @@ internal fun QuranScreen(modifier: Modifier = Modifier) {
                 }
             } else Text("نتائج البحث: ${filtered.size} آية في ${grouped.size} سورة", color = Color(0xFFD5B36A), fontSize = 12.sp)
 
-            LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 grouped.forEach { (surahNumber, verses) ->
                     item(key = "surah-$surahNumber") {
                         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17352B))) {
