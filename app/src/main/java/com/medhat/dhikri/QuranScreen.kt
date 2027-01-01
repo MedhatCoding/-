@@ -9,7 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -119,8 +120,8 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
     var message by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
     var submittedQuery by remember { mutableStateOf("") }
-    val listState = rememberLazyListState()
-    val showSearchOnScroll = rememberShowSearchOnDownScroll(listState)
+    val pageScrollState = rememberScrollState()
+    val showSearchOnScroll = rememberShowSearchOnDownScroll(pageScrollState)
     var searchFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -159,7 +160,7 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
         loading=false
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(pageScrollState).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             Text("الأحاديث النبوية",color=Color(0xFFFFD98B),fontSize=24.sp,fontWeight=FontWeight.Bold)
             TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://hadeethenc.com/ar/home")))}) {
@@ -170,7 +171,7 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
         if(selectedHadith!=null) {
             val detail=selectedHadith!!
             TextButton(onClick={selectedHadith=null;selectedHadithId=""}) { Text("رجوع إلى قائمة الأحاديث") }
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 item {
                     Text(detail.optString("title"),color=Color(0xFFFFD98B),fontSize=19.sp,fontWeight=FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
