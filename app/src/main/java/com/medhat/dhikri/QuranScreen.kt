@@ -9,14 +9,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -121,7 +118,6 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
     var message by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
     var submittedQuery by remember { mutableStateOf("") }
-    val listState = rememberLazyListState()
     val pageScrollState = rememberScrollState()
     val showSearchOnScroll = rememberShowSearchOnDownScroll(pageScrollState)
     var searchFocused by remember { mutableStateOf(false) }
@@ -250,8 +246,8 @@ internal fun HadithScreen(modifier:Modifier=Modifier) {
             }
             if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank()) Text(message,color=Color(0xFFFFAB91),fontSize=12.sp)
-            LazyColumn(state=listState,modifier=Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(hadiths,key={it.id}) { item ->
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                hadiths.forEach { item ->
                     Card(
                         colors=CardDefaults.cardColors(containerColor=Color(0xFF17352B)),
                         modifier=Modifier.fillMaxWidth().clickable {
