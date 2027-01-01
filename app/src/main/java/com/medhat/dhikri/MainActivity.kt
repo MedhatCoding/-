@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -399,16 +400,18 @@ class MainActivity:ComponentActivity() {
             },
             floatingActionButton = {
                 if (selectedSection == "الرئيسية") {
-                    ExtendedFloatingActionButton(
+                    FloatingActionButton(
                         onClick = {
                             navigationHistory.add(selectedSection)
                             selectedSection = "المساعد"
                         },
+                        modifier = Modifier.size(54.dp),
+                        shape = CircleShape,
                         containerColor = Color(0xFFD5B36A),
-                        contentColor = Color(0xFF102B21),
-                        icon = { Icon(Icons.Filled.AutoStories, contentDescription = "مساعد الورد الذكي") },
-                        text = { Text("مساعد الورد الذكي", fontWeight = FontWeight.SemiBold) }
-                    )
+                        contentColor = Color(0xFF102B21)
+                    ) {
+                        Icon(Icons.Filled.Mic, contentDescription = "فتح المساعد الذكي", modifier = Modifier.size(25.dp))
+                    }
                 }
             }
         ) { scaffoldPadding ->
